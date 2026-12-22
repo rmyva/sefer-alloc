@@ -37,6 +37,7 @@ compact-segment-prefix = []
 free-lane-own-bank = []
 # P631 throwaway lever.
 lever-n = []
+lever-r = []
 fastbin = ["alloc-global", "alloc-xthread", "sefer-platform/fastbin"]
 hardened = ["fastbin", "misuse-checks"]
 internals = ["sefer-policy/internals", "sefer-platform/internals", "sefer-ghost/internals"]

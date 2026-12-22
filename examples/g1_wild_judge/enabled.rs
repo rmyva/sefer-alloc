@@ -179,6 +179,14 @@ use arm_gates::{thp_die, IDLE_ARMS_AVAILABLE, THP_ARMS_AVAILABLE};
 #[cfg(feature = "small-pool-adaptive")]
 const ADAPTIVE_OFF: bool = option_env!("WJ_SMALL_POOL_ADAPTIVE_OFF").is_some();
 
+/// P631 `lever-m`: pool baseline and ceiling of the `sefer` arm, in segments.
+#[cfg(feature = "small-pool-adaptive")]
+const P631_POOL: (usize, usize) = if cfg!(feature = "lever-m") {
+    (256, 256)
+} else {
+    (4, 32)
+};
+
 #[cfg(feature = "small-pool-adaptive")]
 static SEFER: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
     sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep).pool(
@@ -189,10 +197,10 @@ static SEFER: sefer_alloc::SeferAlloc = sefer_alloc::SeferAlloc::with_config(
                 .adaptive_pool_segments(4)
                 .adaptive_pool_byte_cap(4 << 22),
             false => sefer_alloc::SmallSegmentPoolConfig::new()
-                .pool_segments(4)
-                .pool_byte_cap(4 << 22)
-                .adaptive_pool_segments(32)
-                .adaptive_pool_byte_cap(32 << 22),
+                .pool_segments(P631_POOL.0)
+                .pool_byte_cap(P631_POOL.0 << 22)
+                .adaptive_pool_segments(P631_POOL.1)
+                .adaptive_pool_byte_cap(P631_POOL.1 << 22),
         },
     ),
 );
@@ -547,7 +555,7 @@ pub(super) fn run_main() {
         feature = "alloc-decommit",
         feature = "small-pool-adaptive"
     ))]
-    let p222_adaptive_ceiling_req = if ADAPTIVE_OFF { 4 } else { 32 };
+    let p222_adaptive_ceiling_req = if ADAPTIVE_OFF { 4 } else { P631_POOL.1 };
     #[cfg(all(
         feature = "internals",
         feature = "bench-internals",
@@ -573,7 +581,8 @@ pub(super) fn run_main() {
     let os = thp_request_json(os, arm, pool_req, pool_res, THP_N);
     #[cfg(all(feature = "internals", feature = "bench-internals", feature = "alloc-decommit"))]
         let os = format!(
-            "{os},\"p222_pool_req\":4,\"p222_pool_res\":{p222_pool_res},\"p222_adaptive_ceiling_req\":{p222_adaptive_ceiling_req},\"p222_adaptive_ceiling_resolved\":{p222_adaptive_ceiling_resolved}"
+            "{os},\"p222_pool_req\":{},\"p222_pool_res\":{p222_pool_res},\"p222_adaptive_ceiling_req\":{p222_adaptive_ceiling_req},\"p222_adaptive_ceiling_resolved\":{p222_adaptive_ceiling_resolved}",
+            if cfg!(feature = "lever-m") { 256 } else { 4 },
         );
     // Path activation of TH-1 (Linux): huge-page-backed bytes at the last unified sample peak
     // (`ANON_HUGE_PEAK` is only written by `smaps::sample`, whose final call already happened

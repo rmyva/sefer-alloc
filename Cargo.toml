@@ -583,6 +583,14 @@ lever-s = ["small-lane-batch", "sefer-alloc-core?/lever-s"]
 # q: one-line issue prefetch; x: no issue prefetch.
 lever-q = ["small-lane-batch", "sefer-registry?/lever-q"]
 lever-x = ["small-lane-batch", "sefer-registry?/lever-x"]
+# r: a carve run records its class once per 4 KiB (probe: single thread only).
+lever-r = ["alloc-global", "sefer-segment?/lever-r"]
+# m: all 248 extension slots of the Large cache are active from the start.
+lever-m = ["alloc-global", "alloc-decommit", "sefer-alloc-core?/lever-m"]
+# z: Linux, populate both ends of a realloc copy of 64 KiB or more.
+lever-z = ["alloc-global", "sefer-registry?/lever-z"]
+# q2: q plus the last line of the next block, from a per-class offset.
+lever-q2 = ["lever-q", "sefer-registry?/lever-q2"]
 
 # R34-3 (task #522, release-stabilization audit finding B1): a REAL semver
 # boundary for the `alloc_core` / `global` / `registry` modules, replacing

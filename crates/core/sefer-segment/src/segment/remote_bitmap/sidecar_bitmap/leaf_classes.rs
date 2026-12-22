@@ -50,8 +50,12 @@ const _: () = assert!(
 /// least 1024 B has stride >= 64 granules, so at most one >= 1 KiB start can
 /// occur in a 64-granule tile — the threshold is the per-class block size,
 /// never a precomputed "boundary class".
-/// P631 `lever-n`: 16 (a probe: single-threaded runs only).
-const TILE_MODE_MIN_BYTES: usize = if cfg!(feature = "lever-n") { 16 } else { 1024 };
+/// P631 `lever-n` / `lever-r`: 16 (probes: single-threaded runs only).
+const TILE_MODE_MIN_BYTES: usize = if cfg!(any(feature = "lever-n", feature = "lever-r")) {
+    16
+} else {
+    1024
+};
 
 /// First slab-chunk index served by the process-wide huge-page-eligible leaf
 /// pool (`leaf_slab`); chunks below it come from `System`, so a heap with few

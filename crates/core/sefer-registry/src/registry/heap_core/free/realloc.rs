@@ -485,6 +485,10 @@ impl HeapCore {
                     // above; the observation field is plain, owner-written only.
                     let () = unsafe { SegmentHeader::set_thp_observation_at(base, 0) };
                 }
+                #[cfg(all(feature = "lever-z", target_os = "linux"))]
+                if copy >= 64 << 10 {
+                    crate::alloc_core::os::populate_for_copy(block, new_ptr, copy);
+                }
                 // SAFETY (canonical `pub unsafe` RootNode contract):
                 // - VALIDITY/SIZE: `block` is the start of the OLD live own
                 //   allocation (the `owned_block_of` lookup above proved this

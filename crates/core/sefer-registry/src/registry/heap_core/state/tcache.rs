@@ -372,6 +372,10 @@ pub(crate) struct PerClass {
     /// refuses (budget, OS) or its ring fills, until the overflow shrinks.
     /// In the padding before `slots` (no size change).
     pub(crate) limit: u16,
+    /// P631 `lever-q2`: 8-byte units from a block's start to its last word,
+    /// 0 up to 64 B. In the padding before `slots` (no size change).
+    #[cfg(feature = "lever-q2")]
+    pub(crate) tail: u16,
     /// This class's pointer stack. `slots[0..count as usize]` are valid.
     /// F4: declared LAST so `#[repr(C)]` places it after the small fields —
     /// `#[repr(C)]` still pads `slots` up to its own 8-byte alignment (no
@@ -467,6 +471,8 @@ impl PerClass {
             #[cfg(feature = "virgin-zero-skip")]
             virgin_mask: 0,
             limit: 0,
+            #[cfg(feature = "lever-q2")]
+            tail: 0,
         }
     }
 }
@@ -516,6 +522,13 @@ impl Tcache {
         while c < SMALL_CLASS_COUNT {
             let mut class = PerClass::new();
             class.limit = crate::registry::heap_core::state::depot::DEPOT_CAP[c] as u16;
+            #[cfg(feature = "lever-q2")]
+            {
+                let size = SizeClasses::block_size(c);
+                if size > 64 {
+                    class.tail = ((size - 8) / 8).min(usize::from(u16::MAX)) as u16;
+                }
+            }
             // SAFETY: `c < SMALL_CLASS_COUNT`, the length of the array.
             unsafe { classes.add(c).write(class) };
             c += 1;

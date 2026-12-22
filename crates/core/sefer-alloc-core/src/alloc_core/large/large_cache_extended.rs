@@ -191,7 +191,10 @@ pub(crate) fn reserve_large_cache_extension() -> Option<(
         LargeCacheExtension {
             slots: [const { None }; LARGE_CACHE_EXTENDED_SLOTS],
             occ_hi: [0; OCC_HI_WORDS],
-            active: if cfg!(feature = "large-cache-adaptive") {
+            // P631 `lever-m`: every extension slot from the start.
+            active: if cfg!(feature = "lever-m") {
+                LARGE_CACHE_EXTENDED_SLOTS
+            } else if cfg!(feature = "large-cache-adaptive") {
                 0
             } else {
                 EXTENDED_SLOTS_INITIAL

@@ -300,7 +300,8 @@ impl AllocCore {
             a.hit_bytes = 0;
             a.peak -= (a.peak - a.live.min(a.peak)) / 8;
             a.extra = a.learned_extra(a.peak.saturating_sub(headroom));
-            if !a.learning() {
+            // P631 `lever-m`: the slot count is fixed, never closed again.
+            if !a.learning() && !cfg!(feature = "lever-m") {
                 // Back to the base slots once nothing above them is occupied.
                 let floor = occupied_hi.map_or(0, |i| (i + 1).saturating_sub(LARGE_CACHE_SLOTS));
                 e.active = e.active.min(floor.next_multiple_of(SLOT_STEP));

@@ -35,6 +35,8 @@ alloc-decommit = []
 # opt-in fresh-Large prefault path in sefer-alloc-core. Default OFF and NOT
 # in `production`.
 large-dense-levers = []
+# P631 throwaway lever.
+lever-z = []
 numa-aware = []
 exact-span-large = []
 large-reserved-capacity = ["aligned-vmem/lazy-commit"]

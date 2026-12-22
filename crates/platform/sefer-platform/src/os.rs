@@ -960,3 +960,27 @@ pub unsafe fn decommit_depot_overflow(base: *mut u8, start: usize, end: usize) {
         vmem::decommit(base, start, end)
     };
 }
+
+/// P631 `lever-z` (throwaway): fault in the source (for read) and the
+/// destination (for write) of a large copy, one `madvise` each. A refusal
+/// (old kernel, unmapped range) is ignored.
+#[cfg(all(feature = "lever-z", target_os = "linux"))]
+#[doc(hidden)]
+#[inline(never)]
+pub fn populate_for_copy(src: *const u8, dst: *mut u8, len: usize) {
+    const PAGE: usize = 4096;
+    const MADV_POPULATE_READ: i32 = 22;
+    const MADV_POPULATE_WRITE: i32 = 23;
+    extern "C" {
+        fn madvise(addr: *mut core::ffi::c_void, length: usize, advice: i32) -> i32;
+    }
+    for (ptr, advice) in [
+        (src.cast_mut(), MADV_POPULATE_READ),
+        (dst, MADV_POPULATE_WRITE),
+    ] {
+        let head = ptr.addr() % PAGE;
+        // SAFETY: MADV_POPULATE_* changes neither mappings nor contents; a
+        // range it cannot fault in is refused with an error.
+        let _ = unsafe { madvise(ptr.wrapping_sub(head).cast(), head + len, advice) };
+    }
+}

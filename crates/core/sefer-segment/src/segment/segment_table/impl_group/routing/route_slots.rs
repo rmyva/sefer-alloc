@@ -249,8 +249,12 @@ impl RouteSlots {
             .small_sidecar()
             .unwrap_or_else(|| fatal(b"route_slots: issue run on non-Small route\n"));
         // The caller passes this class's already-resolved size.
-        // P631 `lever-n`: same cutoff as `leaf_classes::TILE_MODE_MIN_BYTES`.
-        let tile_min = if cfg!(feature = "lever-n") { 16 } else { 1024 };
+        // P631: same cutoff as `leaf_classes::TILE_MODE_MIN_BYTES`.
+        let tile_min = if cfg!(any(feature = "lever-n", feature = "lever-r")) {
+            16
+        } else {
+            1024
+        };
         let tile_mode = usize::from(class) < crate::alloc_core::size_classes::SMALL_CLASS_COUNT
             && block_size >= tile_min;
         RoutedIssueRun {
@@ -490,6 +494,28 @@ impl RoutedIssueRun<'_> {
         // of a leaf byte (leaf promote bypassed entirely, task #256 §4.2.1).
         // No leaf is involved, so the run is one pass, not a pass per leaf.
         if self.tile_mode {
+            // P631 `lever-r`: the run has one class; a leaf-coded class is
+            // recorded once per 4 KiB, the block loop only writes pointers.
+            // The records are not per start: nothing may read them.
+            if cfg!(feature = "lever-r") && stride < 1024 {
+                let mut at = block_off;
+                while at < block_off + slots.len() * stride {
+                    self.classes.issue_tile(at / MIN_BLOCK, self.class);
+                    at += 4096;
+                }
+                if reverse_slots {
+                    for slot in slots.iter_mut().rev() {
+                        *slot = Node::deref(base, block_off);
+                        block_off += stride;
+                    }
+                } else {
+                    for slot in slots.iter_mut() {
+                        *slot = Node::deref(base, block_off);
+                        block_off += stride;
+                    }
+                }
+                return;
+            }
             if reverse_slots {
                 for slot in slots.iter_mut().rev() {
                     *slot = Node::deref(base, block_off);

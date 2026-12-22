@@ -16,7 +16,8 @@ impl HeapCore {
     /// No branch: an empty magazine prefetches a stale or null slot, which a
     /// hint tolerates.
     ///
-    /// P631: `lever-q` prefetches the first line only; `lever-x` nothing.
+    /// P631: `lever-q` prefetches the first line only; `lever-x` nothing;
+    /// `lever-q2` adds the last line from `PerClass::tail` (no size table).
     #[inline(always)]
     pub(super) fn prefetch_next_issue(&self, c: usize, new_cnt: usize) {
         #[cfg(not(feature = "lever-x"))]
@@ -25,6 +26,8 @@ impl HeapCore {
             let size = SIZE_CLASS_TABLE[c];
             let next = self.tcache.classes[c].slots[new_cnt.wrapping_sub(1) & (TCACHE_CAP - 1)];
             prefetch_for_write(next);
+            #[cfg(feature = "lever-q2")]
+            prefetch_for_write(next.wrapping_add(usize::from(self.tcache.classes[c].tail) * 8));
             #[cfg(not(feature = "lever-q"))]
             prefetch_for_write(next.wrapping_add(size - 1));
         }

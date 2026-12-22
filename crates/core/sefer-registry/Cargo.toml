@@ -60,6 +60,8 @@ small-lane-batch = ["alloc-global", "fastbin", "sefer-alloc-core?/small-lane-bat
 # P631 throwaway levers.
 lever-q = []
 lever-x = []
+lever-z = ["sefer-platform/lever-z"]
+lever-q2 = ["lever-q"]
 bench-internals = ["sefer-alloc-core?/bench-internals"]
 exact-span-large = ["alloc-core", "sefer-alloc-core?/exact-span-large"]
 fastbin = ["alloc-global", "alloc-xthread", "sefer-alloc-core?/fastbin"]
