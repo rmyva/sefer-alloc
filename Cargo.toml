@@ -561,6 +561,9 @@ free-route-bank-first = ["alloc-global", "fastbin", "sefer-registry?/free-route-
 free-lane-own-bank = ["alloc-global", "fastbin", "sefer-registry?/free-lane-own-bank"]
 own-bank-compact = ["sefer-segment?/own-bank-compact", "sefer-alloc-core?/own-bank-compact"]
 free-lane-header-owner = ["alloc-global", "fastbin", "sefer-registry?/free-lane-header-owner"]
+# #571 measurement-only levers (default OFF, not in `production`).
+lever-w = ["alloc-global", "fastbin", "sefer-registry?/lever-w"]
+lever-d = ["alloc-global", "fastbin", "sefer-alloc-core?/lever-d", "sefer-registry?/lever-d"]
 production = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "alloc-segment-directory", "primordial-lazy-commit", "large-cache-adaptive", "small-pool-adaptive", "compact-segment-prefix"]
 
 # R34-3 (task #522, release-stabilization audit finding B1): a REAL semver

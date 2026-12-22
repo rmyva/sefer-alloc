@@ -62,7 +62,11 @@ use crate::alloc_core::size_classes::{SizeClasses, SMALL_CLASS_COUNT};
 /// sized for the largest per-class refill (`TCACHE_CAP` itself, for the
 /// smallest classes) plus headroom for `push`-side accumulation up to a full
 /// magazine before an overflow flush.
+#[cfg(not(feature = "lever-d"))]
 pub(crate) const TCACHE_CAP: usize = 16;
+/// #571 lever-d: 64 slots per class.
+#[cfg(feature = "lever-d")]
+pub(crate) const TCACHE_CAP: usize = 64;
 
 // R14-10 (task #295, P3): `PerClass::virgin_mask` below is a single `u16`
 // carrying ONE bit per physical `slots` index — that only covers every slot
@@ -71,10 +75,15 @@ pub(crate) const TCACHE_CAP: usize = 16;
 // a future bump of `TCACHE_CAP` past 16 fails to compile instead of silently
 // leaving the top slots permanently un-representable in the mask (bit `i`
 // for `i >= 16` would have nowhere to live).
+#[cfg(not(feature = "lever-d"))]
 const _: () = assert!(
     TCACHE_CAP <= 16,
     "TCACHE_CAP must fit in PerClass::virgin_mask's u16 (one bit per slot)"
 );
+// #571 lever-d: the mask widens with the cap; `count` stays `u8`.
+#[cfg(all(feature = "lever-d", feature = "virgin-zero-skip"))]
+const _: () = assert!(TCACHE_CAP <= crate::alloc_core::VirginMask::BITS as usize);
+const _: () = assert!(TCACHE_CAP <= u8::MAX as usize);
 
 // R6-T13: the alloc/free sides index `slots` with `idx & (TCACHE_CAP - 1)`
 // (bounds-check elision); that is only an identity under a power-of-two cap.
@@ -134,22 +143,74 @@ pub(crate) const REFILL_BYTE_BUDGET: usize = 64 * 1024;
 ///   thread's cache.
 #[inline]
 pub(crate) const fn refill_n_for_class(block_size: usize) -> usize {
+    let depth = full_depth_for(block_size);
     if block_size == 0 {
         return TCACHE_CAP; // defensive; block_size is always > 0 in practice.
     }
     let by_budget = REFILL_BYTE_BUDGET / block_size;
     if by_budget == 0 {
         1
-    } else if by_budget > TCACHE_CAP {
-        TCACHE_CAP
+    } else if by_budget > depth {
+        depth
     } else {
         by_budget
+    }
+}
+
+/// Depth at which a magazine of `block_size` blocks is full. Without
+/// `lever-d`: `TCACHE_CAP`. With it: `TCACHE_CAP` (64) for the depot classes
+/// (`<= 1024` B, whose depot shrinks to compensate) and the old 16 for the
+/// classes without a depot, so their parked bytes and overflow behaviour do
+/// not change.
+#[inline(always)]
+pub(crate) const fn full_depth_for(block_size: usize) -> usize {
+    #[cfg(feature = "lever-d")]
+    {
+        if block_size > 1024 {
+            16
+        } else {
+            TCACHE_CAP
+        }
+    }
+    #[cfg(not(feature = "lever-d"))]
+    {
+        let _ = block_size;
+        TCACHE_CAP
+    }
+}
+
+/// [`full_depth_for`] by class index.
+#[inline(always)]
+pub(crate) const fn full_depth(c: usize) -> usize {
+    #[cfg(feature = "lever-d")]
+    {
+        full_depth_for(crate::alloc_core::size_classes::SIZE_CLASS_TABLE[c])
+    }
+    #[cfg(not(feature = "lever-d"))]
+    {
+        let _ = c;
+        TCACHE_CAP
+    }
+}
+
+/// Half-flush batch of class `c`: half its full depth.
+#[inline(always)]
+pub(crate) const fn flush_n(c: usize) -> usize {
+    #[cfg(feature = "lever-d")]
+    {
+        full_depth(c) / 2
+    }
+    #[cfg(not(feature = "lever-d"))]
+    {
+        let _ = c;
+        FLUSH_N
     }
 }
 
 /// Flush batch size on magazine overflow. Half-flush hysteresis: leave
 /// `CAP - FLUSH_N` entries in the magazine after a flush, avoiding
 /// flush/refill thrash when the working set hovers near CAP.
+#[cfg(not(feature = "lever-d"))]
 pub(crate) const FLUSH_N: usize = TCACHE_CAP / 2; // 8
 
 /// Free-side park cap per class (R1-01, `docs/reviews/2026-09-28-005939-src-review-oxx-round-1.md`):
@@ -186,7 +247,7 @@ pub(crate) const FREE_PARK_CAP: [u8; SMALL_CLASS_COUNT] = {
     let mut table = [0u8; SMALL_CLASS_COUNT];
     let mut c = 0;
     while c < SMALL_CLASS_COUNT {
-        // `refill_n_for_class` is clamped to `1..=TCACHE_CAP` (16), so the
+        // `refill_n_for_class` is clamped to `1..=TCACHE_CAP` (16 or 64), so the
         // `as u8` cast is lossless.
         table[c] = refill_n_for_class(SizeClasses::block_size(c)) as u8;
         c += 1;
@@ -303,7 +364,7 @@ pub(crate) struct PerClass {
     /// inside the same leading 8-byte region as `count`, ahead of the
     /// pointer array.
     #[cfg(feature = "virgin-zero-skip")]
-    pub(crate) virgin_mask: u16,
+    pub(crate) virgin_mask: crate::alloc_core::VirginMask,
     /// G1-K7: `parked` bound the free path checks inline before the cold
     /// depot call — the floor `DEPOT_CAP[c]`, or above it while the class's
     /// overflow ring accepts; latched back to the floor when the overflow
@@ -347,7 +408,13 @@ const _: () = assert!(
     ::core::mem::offset_of!(PerClass, ovf) == 2 && ::core::mem::offset_of!(PerClass, marks) == 3,
     "PerClass::ovf must follow parked (offset 2) for the refill gate's one load; marks at 3"
 );
-#[cfg(feature = "virgin-zero-skip")]
+#[cfg(all(feature = "virgin-zero-skip", feature = "lever-d"))]
+const _: () = assert!(
+    ::core::mem::offset_of!(PerClass, virgin_mask) == 8
+        && ::core::mem::offset_of!(PerClass, limit) == 16
+        && ::core::mem::offset_of!(PerClass, slots) == 24
+);
+#[cfg(all(feature = "virgin-zero-skip", not(feature = "lever-d")))]
 const _: () = assert!(
     ::core::mem::offset_of!(PerClass, virgin_mask) == 4
         && ::core::mem::offset_of!(PerClass, limit) == 6,
@@ -363,6 +430,7 @@ const _: () = assert!(
 // R2-17 target gate already rejects every 32-bit allocator build, so this
 // assert stays unconditional (see the F4 note above for the full rationale,
 // docs/reviews/2026-09-22-120730-src-review-xa-round-2.md §R2-17).
+#[cfg(not(all(feature = "virgin-zero-skip", feature = "lever-d")))]
 const _: () = assert!(
     ::core::mem::offset_of!(PerClass, slots) == 8,
     "PerClass::slots must start at offset 8 (repr(C), 8-byte-aligned pointer array placed after the small fields) for the documented magazine cache-line locality"

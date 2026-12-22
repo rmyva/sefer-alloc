@@ -268,7 +268,12 @@ pub struct HeapCore {
 // Fixed by freeing each non-primordial segment inline during the walk instead
 // of buffering reservations first — see `Drop for AllocCore` in
 // `src/alloc_core/alloc_core/lifecycle.rs`.)
+#[cfg(not(feature = "lever-d"))]
 const _: () = assert!(size_of::<HeapCore>() <= 9472);
+// #571 lever-d: the magazine grows 6664 -> 25480 B (`production`: HeapCore
+// 26952 B; `--all-features`: 32672 B).
+#[cfg(feature = "lever-d")]
+const _: () = assert!(size_of::<HeapCore>() <= 32 * 1024);
 
 impl HeapCore {
     /// Construct a fresh heap value bound to slot `id`. Bootstraps the

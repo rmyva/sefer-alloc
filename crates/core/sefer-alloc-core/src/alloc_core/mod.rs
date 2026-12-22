@@ -109,6 +109,8 @@ pub use config::medium_promotion::medium_promotion_unreachable;
 #[cfg(all(feature = "alloc-global", feature = "internals"))]
 #[doc(hidden)]
 pub use config::medium_promotion::MEDIUM_PROMOTION_REACHABLE;
+#[doc(hidden)]
+pub use config::virgin_mask::VirginMask;
 // The ten former flat child modules now live in two group modules — the
 // `platform/` shims+seams and `config/` configuration types — and are
 // re-exported here (at their original visibility/cfg/doc-hidden parity) so

@@ -38,6 +38,11 @@ pub(crate) use sefer_alloc_core::alloc_core::{
 // the feature (pre-#388 builds do not compile this import).
 #[cfg(feature = "carve-first")]
 pub(crate) use sefer_alloc_core::alloc_core::CarveFirstOutcome;
+#[cfg(all(
+    feature = "fastbin",
+    any(feature = "virgin-zero-skip", feature = "carve-first")
+))]
+pub(crate) use sefer_alloc_core::alloc_core::VirginMask;
 pub use sefer_alloc_core::alloc_core::{record_exit_lock_giveup, segment_route};
 #[cfg(all(feature = "alloc-decommit", feature = "bench-internals"))]
 pub(crate) use sefer_alloc_core::alloc_core::{ReservedSmallSegment, SegmentStateReconciliation};

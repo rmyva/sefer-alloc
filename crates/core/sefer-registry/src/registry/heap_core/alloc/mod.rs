@@ -11,3 +11,5 @@ mod carve_first;
 #[cfg(feature = "carve-first")]
 pub(crate) mod carve_cond_predictor;
 mod hot;
+#[cfg(feature = "lever-w")]
+mod issue_prefetch;

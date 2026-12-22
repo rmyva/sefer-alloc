@@ -20,8 +20,9 @@ const REC: usize = core::mem::size_of::<Mag>();
 pub(crate) const EPOCH_MIN: u32 = 256;
 /// Decay flushes at most this many records per cold event.
 pub(crate) const DECAY_WORK: u32 = 4;
-/// Overflow reloads per bounded remote-ingress check.
-pub(crate) const INGRESS_PERIOD: u32 = 8;
+/// Overflow reloads per bounded remote-ingress check: one per 128 reloaded
+/// blocks (8 reloads of 16; 2 of 64 under `lever-d`).
+pub(crate) const INGRESS_PERIOD: u32 = (128 / TCACHE_CAP) as u32;
 
 /// TEST-ONLY fault hook: the next `n` overflow reservations fail as if the
 /// OS refused them (the commit side uses `aligned-vmem`'s own hook).
@@ -38,7 +39,7 @@ fn reserve_fault_fires() -> bool {
         .is_ok()
 }
 
-const _: () = assert!(REC == 128);
+const _: () = assert!(REC == TCACHE_CAP * 8);
 const _: () = assert!(DEPOT_CLASSES <= 32);
 const _: () = assert!(SMALL_CLASS_COUNT <= 64);
 
@@ -474,7 +475,7 @@ impl DepotOverflow {
         }
         // SAFETY: `idx < cap[c]`, so the record lies inside class `c`'s region
         // of the live reservation, committed through `idx` just above; the
-        // region is page-aligned and records are 128 B, so the pointer is
+        // region is page-aligned and records are whole `Mag`s, so the pointer is
         // aligned for `Mag`. Only the owner reaches this control.
         #[allow(unsafe_code)]
         unsafe {
@@ -532,7 +533,7 @@ impl DepotOverflow {
         }
         // SAFETY: as in `park` — `idx < cap[c]` (`n + 1 < cap`), the record is
         // committed (checked just above) inside the live reservation, and
-        // records are 128 B in page-aligned regions. Only the owner reaches
+        // records are whole `Mag`s in page-aligned regions. Only the owner reaches
         // this control.
         #[allow(unsafe_code)]
         unsafe {

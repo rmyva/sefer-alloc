@@ -16,7 +16,11 @@ const fn depot_classes() -> usize {
     n
 }
 pub(crate) const DEPOT_CLASSES: usize = depot_classes();
+#[cfg(not(feature = "lever-d"))]
 pub(crate) const DEPOT_K_MAX: u8 = 8;
+#[cfg(feature = "lever-d")]
+pub(crate) const DEPOT_K_MAX: u8 = 1;
+#[cfg(not(feature = "lever-d"))]
 pub(crate) const DEPOT_K: [u8; DEPOT_CLASSES] = {
     let mut k = [2u8; DEPOT_CLASSES];
     let small = [8u8, 8, 8, 8, 8, 8, 7, 1];
@@ -27,6 +31,26 @@ pub(crate) const DEPOT_K: [u8; DEPOT_CLASSES] = {
     }
     k
 };
+/// #571 lever-d: K shrinks as the magazine grows 4x. Parked blocks per class
+/// (magazine + floor): 16..144 B 128 (was 144, 144 B: 128); 192 B 64 (was
+/// 32); 240..1024 B 64 (was 48), no floor, overflow only.
+#[cfg(feature = "lever-d")]
+pub(crate) const DEPOT_K: [u8; DEPOT_CLASSES] = {
+    let mut k = [0u8; DEPOT_CLASSES];
+    let small = [1u8, 1, 1, 1, 1, 1, 1];
+    let mut c = 0;
+    while c < small.len() {
+        k[c] = small[c];
+        c += 1;
+    }
+    k
+};
+/// Whether class `c` parks full magazines (floor and/or overflow). Without
+/// `lever-d` every depot class has `K > 0`.
+#[inline(always)]
+pub(crate) const fn parks_magazines(c: usize) -> bool {
+    c < DEPOT_CLASSES && (cfg!(feature = "lever-d") || DEPOT_K[c] != 0)
+}
 pub(crate) const DEPOT_BUDGET_BYTES: usize = 240 * 1024;
 /// `DEPOT_K` widened to every small class (0 = no depot), so the inline
 /// overflow gate needs no separate `c < DEPOT_CLASSES` test.
@@ -61,7 +85,10 @@ const _: () = assert!(crate::alloc_core::size_classes::SIZE_CLASS_TABLE[5] == 11
 const _: () = assert!(crate::alloc_core::size_classes::SIZE_CLASS_TABLE[6] == 144);
 const _: () = assert!(crate::alloc_core::size_classes::SIZE_CLASS_TABLE[7] == 192);
 const _: () = assert!(depot_bytes() <= DEPOT_BUDGET_BYTES);
+#[cfg(not(feature = "lever-d"))]
 const _: () = assert!(depot_bytes() == 241_408);
+#[cfg(feature = "lever-d")]
+const _: () = assert!(depot_bytes() == 31_744);
 // Every depot class parks full magazines: its K fits the store and its free
 // park cap is the whole magazine.
 const _: () = {
@@ -102,10 +129,15 @@ const _: () = assert!(
             / crate::alloc_core::large_cache_config::DEPOT_BUDGET_GRAIN
         <= u16::MAX as usize
 );
-#[cfg(feature = "alloc-decommit")]
+#[cfg(all(feature = "alloc-decommit", not(feature = "lever-d")))]
 const _: () = assert!(
     crate::alloc_core::large_cache_config::DEPOT_BUDGET_GRAIN == SIZE_CLASS_TABLE[0] * TCACHE_CAP
 );
+// #571 lever-d: the smallest magazine is 4 grains; `cap_for` only divides, so
+// the `u16` bound above still holds.
+#[cfg(all(feature = "alloc-decommit", feature = "lever-d"))]
+const _: () = assert!((SIZE_CLASS_TABLE[0] * TCACHE_CAP)
+    .is_multiple_of(crate::alloc_core::large_cache_config::DEPOT_BUDGET_GRAIN));
 
 impl Depot {
     /// Kani-only: the all-zero empty depot an OS-zeroed registry slot holds.

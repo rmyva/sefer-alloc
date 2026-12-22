@@ -374,7 +374,8 @@ impl HeapCore {
                 // (the mask invariant already guarantees it reads 0 here).
                 #[cfg(feature = "virgin-zero-skip")]
                 {
-                    self.tcache.classes[c].virgin_mask &= !(1u16 << cnt);
+                    self.tcache.classes[c].virgin_mask &=
+                        !((1 as crate::alloc_core::VirginMask) << cnt);
                 }
                 continue;
             }

@@ -258,7 +258,7 @@ impl AllocCore {
         &mut self,
         class_idx: usize,
         out: &mut [*mut u8],
-        virgin_out: &mut u16,
+        virgin_out: &mut crate::alloc_core::VirginMask,
     ) -> usize {
         self.refill_class_bump_virgin_internal(class_idx, out, virgin_out)
     }
@@ -275,7 +275,7 @@ impl AllocCore {
         &mut self,
         class_idx: usize,
         out: &mut [*mut u8],
-        virgin_out: &mut u16,
+        virgin_out: &mut crate::alloc_core::VirginMask,
     ) -> usize {
         // Batch-API caller → LIVE bytes (see `refill_class_bump_internal`).
         // SAFETY: `issue_state` is the hardcoded `StateByte::LIVE` — the
@@ -336,12 +336,12 @@ impl AllocCore {
         &mut self,
         class_idx: usize,
         out: &mut [*mut u8],
-        virgin_out: &mut u16,
+        virgin_out: &mut crate::alloc_core::VirginMask,
         issue_state: u8,
         // S0 (P621): reuse-classifier out-param (see the plain sibling).
         #[cfg(feature = "carve-first")] saw_reuse_out: Option<&mut bool>,
     ) -> usize {
-        const VIRGIN_MASK_BITS: usize = u16::BITS as usize;
+        const VIRGIN_MASK_BITS: usize = crate::alloc_core::VirginMask::BITS as usize;
         if out.len() > VIRGIN_MASK_BITS {
             fatal(
                 b"refill_class_bump_virgin: out.len() exceeds the u16 virgin mask capacity (16 bits)\n",
@@ -521,7 +521,10 @@ impl AllocCore {
         // bases once the array is full (`recycled_n == CAP`) — the excess
         // just loses the double-free containment for anything beyond the
         // 16th distinct recycled base, it does not corrupt anything.
+        #[cfg(not(feature = "lever-d"))]
         const RECYCLED_CAP: usize = 16;
+        #[cfg(feature = "lever-d")]
+        const RECYCLED_CAP: usize = 64;
         let mut recycled_bases: [*mut u8; RECYCLED_CAP] = [core::ptr::null_mut(); RECYCLED_CAP];
         let mut recycled_n: usize = 0;
 

@@ -434,7 +434,7 @@ impl HeapCore {
         feature = "virgin-zero-skip"
     ))]
     #[must_use]
-    pub fn dbg_tcache_virgin_mask(&self, c: usize) -> u16 {
+    pub fn dbg_tcache_virgin_mask(&self, c: usize) -> crate::alloc_core::VirginMask {
         self.tcache.classes[c].virgin_mask
     }
 

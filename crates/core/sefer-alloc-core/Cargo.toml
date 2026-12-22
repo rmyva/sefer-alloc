@@ -55,6 +55,8 @@ own-bank-compact = ["alloc-core", "sefer-segment/own-bank-compact"]
 # (`alloc-decommit`). Default OFF and NOT in `production`; with the feature
 # off every gated path compiles out entirely and behavior is byte-identical.
 large-dense-levers = ["alloc-decommit"]
+# #571 measurement-only: 64-slot magazine (virgin mask width, flush record).
+lever-d = []
 bench-internals = ["dep:aligned-vmem", "aligned-vmem/bench-internals", "aligned-vmem/lazy-commit", "sefer-policy/bench-internals", "sefer-platform/bench-internals", "sefer-segment/bench-internals"]
 exact-span-large = ["alloc-core", "sefer-policy/exact-span-large", "sefer-platform/exact-span-large", "sefer-segment/exact-span-large"]
 fastbin = ["alloc-global", "alloc-xthread", "sefer-platform/fastbin", "sefer-segment/fastbin"]
