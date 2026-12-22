@@ -29,6 +29,18 @@ impl SegmentHeader {
         Node::read_u8(Node::offset(base, off) as *const u8)
     }
 
+    /// Measurement-only: the owner token stamped before the first block is issued.
+    ///
+    /// # Safety
+    /// `base` must be the mapped base of a live segment with an initialized header.
+    #[inline(always)]
+    #[doc(hidden)]
+    #[allow(unsafe_code)]
+    pub unsafe fn owner_word_at(base: *mut u8) -> u64 {
+        let off = core::mem::offset_of!(SegmentHeader, owner_state);
+        Node::read_struct::<u64>(Node::offset(base, off) as *mut u64)
+    }
+
     /// Owner-only, field-specific kind read from the canonical table root.
     ///
     /// # Safety

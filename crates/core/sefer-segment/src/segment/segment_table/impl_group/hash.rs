@@ -8,6 +8,12 @@ use super::HASH_REMOVE_MAX_SCAN_STEPS;
 const _: () = assert!(super::MAX_SEGMENTS < (1usize << SEGMENT_SHIFT));
 
 impl SegmentTable {
+    /// Measurement-only: per-heap owner token (address of this heap's hash table).
+    #[inline(always)]
+    pub fn owner_token(&self) -> u64 {
+        self.hash_slots.addr() as u64
+    }
+
     /// AS-1: the tier-1 memo `(key, root)` for the own-free fast lane. A
     /// key equal to the ptr's segment base means `root` is that base.
     #[cfg(all(

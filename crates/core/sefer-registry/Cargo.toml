@@ -50,6 +50,7 @@ large-dense-levers = ["alloc-decommit", "sefer-alloc-core?/large-dense-levers"]
 # Task #435: experimental own-thread small-free memo-miss probe order. Default
 # OFF; kept out of production and all production compositions.
 free-route-bank-first = ["alloc-global", "fastbin"]
+free-lane-header-owner = ["alloc-global", "fastbin"]
 bench-internals = ["sefer-alloc-core?/bench-internals"]
 exact-span-large = ["alloc-core", "sefer-alloc-core?/exact-span-large"]
 fastbin = ["alloc-global", "alloc-xthread", "sefer-alloc-core?/fastbin"]

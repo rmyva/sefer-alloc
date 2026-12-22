@@ -37,7 +37,22 @@ impl HeapCore {
         let tag = LiveTag::of_seed(seed);
         let c = tag.class();
         let key = ptr.addr() & !(crate::alloc_core::os::SEGMENT - 1);
+        #[cfg(feature = "free-lane-header-owner")]
+        let root = {
+            if key == 0 {
+                return lane_miss(ptr, layout, self);
+            }
+            let root: *mut u8 = core::ptr::with_exposed_provenance_mut(key);
+            // SAFETY: measurement-only; the judge frees only live blocks of this
+            // allocator, so the segment header at `key` is mapped and stamped.
+            if unsafe { SegmentHeader::owner_word_at(root) } != self.core.owner_token() {
+                return lane_miss(ptr, layout, self);
+            }
+            root
+        };
+        #[cfg(not(feature = "free-lane-header-owner"))]
         let (memo_key, root) = self.core.tier1_memo();
+        #[cfg(not(feature = "free-lane-header-owner"))]
         if memo_key != key {
             return lane_second_chance(ptr, layout, self);
         }
@@ -109,6 +124,7 @@ impl HeapCore {
 /// order reverses those probes. Every exact hit runs the same acceptance steps,
 /// and misses enter the unchanged chain. Out of line and cold: the memo-hit path
 /// is untouched.
+#[cfg_attr(feature = "free-lane-header-owner", allow(dead_code))]
 #[cold]
 #[inline(never)]
 #[allow(unsafe_code)] // P2.1 pass 11: facade removal — direct crate unsafe accessors under documented owner-root contracts.

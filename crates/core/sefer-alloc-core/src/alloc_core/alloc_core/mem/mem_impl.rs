@@ -104,6 +104,18 @@ impl AllocCore {
         self.table.memo()
     }
 
+    /// Measurement-only: this heap's owner token.
+    #[cfg(all(
+        feature = "alloc-global",
+        feature = "fastbin",
+        not(feature = "hardened")
+    ))]
+    #[doc(hidden)]
+    #[inline(always)]
+    pub fn owner_token(&self) -> u64 {
+        self.table.owner_token()
+    }
+
     /// WILD-2: `SegmentTable::probe_arm`, the lane's second chance after a memo miss.
     #[cfg(all(
         feature = "alloc-global",

@@ -301,6 +301,7 @@ pub(crate) fn primordial() -> Option<Primordial> {
     let mut hdr = meta.header();
     hdr.kind = SegmentKind::Primordial;
     hdr.bump = meta_end;
+    hdr.owner_state = hash_slots.addr() as u64;
     meta.write_header(hdr);
     // SAFETY: the fresh Primordial mapping has aligned, exclusively writable
     // terminal storage with no loans or readers; it has not been published.

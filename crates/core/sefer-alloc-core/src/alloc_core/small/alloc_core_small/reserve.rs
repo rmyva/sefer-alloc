@@ -334,12 +334,9 @@ impl AllocCore {
         #[cfg(feature = "page-map-diag")]
         let meta_pages = SegLayout::small_meta_pages();
         let mut meta = unsafe { SegmentMeta::new(base) };
-        meta.write_header(SegmentHeader::small(
-            id,
-            meta_end,
-            reservation.as_ptr(),
-            reservation_len,
-        ));
+        let mut hdr = SegmentHeader::small(id, meta_end, reservation.as_ptr(), reservation_len);
+        hdr.owner_state = self.table.owner_token();
+        meta.write_header(hdr);
         // SAFETY: the fresh Small mapping has aligned, exclusively writable terminal
         // storage. Registration exposes routing data, but no block has been issued
         // and the owner has not exposed, read, or borrowed either terminal word.
