@@ -36,7 +36,11 @@ pub(crate) use sefer_alloc_core::alloc_core::{
 };
 // Task #388 (P336): carve-first Stage-0 outcome type, reachable only under
 // the feature (pre-#388 builds do not compile this import).
-#[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+#[cfg(all(
+    feature = "small-lane-batch",
+    not(feature = "hardened"),
+    not(feature = "lever-x")
+))]
 pub(crate) use sefer_alloc_core::alloc_core::prefetch_for_write;
 #[cfg(feature = "carve-first")]
 pub(crate) use sefer_alloc_core::alloc_core::CarveFirstOutcome;

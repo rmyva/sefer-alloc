@@ -1,8 +1,11 @@
 //! `small-lane-batch`: write-prefetch of the block the next magazine pop of a
 //! class returns.
 
+#[cfg(not(feature = "lever-x"))]
 use crate::alloc_core::prefetch_for_write;
+#[cfg(not(any(feature = "lever-q", feature = "lever-x")))]
 use crate::alloc_core::size_classes::SIZE_CLASS_TABLE;
+#[cfg(not(feature = "lever-x"))]
 use crate::registry::heap_core::state::tcache::TCACHE_CAP;
 use crate::registry::heap_core::HeapCore;
 
@@ -12,11 +15,20 @@ impl HeapCore {
     ///
     /// No branch: an empty magazine prefetches a stale or null slot, which a
     /// hint tolerates.
+    ///
+    /// P631: `lever-q` prefetches the first line only; `lever-x` nothing.
     #[inline(always)]
     pub(super) fn prefetch_next_issue(&self, c: usize, new_cnt: usize) {
-        let size = SIZE_CLASS_TABLE[c];
-        let next = self.tcache.classes[c].slots[new_cnt.wrapping_sub(1) & (TCACHE_CAP - 1)];
-        prefetch_for_write(next);
-        prefetch_for_write(next.wrapping_add(size - 1));
+        #[cfg(not(feature = "lever-x"))]
+        {
+            #[cfg(not(feature = "lever-q"))]
+            let size = SIZE_CLASS_TABLE[c];
+            let next = self.tcache.classes[c].slots[new_cnt.wrapping_sub(1) & (TCACHE_CAP - 1)];
+            prefetch_for_write(next);
+            #[cfg(not(feature = "lever-q"))]
+            prefetch_for_write(next.wrapping_add(size - 1));
+        }
+        #[cfg(feature = "lever-x")]
+        let _ = (c, new_cnt);
     }
 }

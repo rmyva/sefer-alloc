@@ -249,8 +249,10 @@ impl RouteSlots {
             .small_sidecar()
             .unwrap_or_else(|| fatal(b"route_slots: issue run on non-Small route\n"));
         // The caller passes this class's already-resolved size.
+        // P631 `lever-n`: same cutoff as `leaf_classes::TILE_MODE_MIN_BYTES`.
+        let tile_min = if cfg!(feature = "lever-n") { 16 } else { 1024 };
         let tile_mode = usize::from(class) < crate::alloc_core::size_classes::SMALL_CLASS_COUNT
-            && block_size >= 1024;
+            && block_size >= tile_min;
         RoutedIssueRun {
             classes: sidecar.classes(),
             class,

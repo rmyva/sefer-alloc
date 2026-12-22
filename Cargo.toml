@@ -575,6 +575,14 @@ production = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "all
 # Owner, 2026-12-22: speedups that cost memory do not go into `production`; this
 # one switch turns them all on. Each one also stays a feature of its own.
 production-fast = ["production", "small-lane-batch"]
+# P631 throwaway measurement levers (branch only, never merged).
+# n: every class is tile-coded (upper-bound probe, wrong for cross-thread frees).
+lever-n = ["alloc-global", "sefer-segment?/lever-n", "sefer-alloc-core?/lever-n"]
+# s: no grouped links for a contiguous flush run.
+lever-s = ["small-lane-batch", "sefer-alloc-core?/lever-s"]
+# q: one-line issue prefetch; x: no issue prefetch.
+lever-q = ["small-lane-batch", "sefer-registry?/lever-q"]
+lever-x = ["small-lane-batch", "sefer-registry?/lever-x"]
 
 # R34-3 (task #522, release-stabilization audit finding B1): a REAL semver
 # boundary for the `alloc_core` / `global` / `registry` modules, replacing

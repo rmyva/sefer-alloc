@@ -57,6 +57,9 @@ free-lane-own-bank = ["alloc-global", "fastbin", "sefer-alloc-core?/free-lane-ow
 # Leaf of the root `small-lane-batch` feature: the 64-slot magazine and the
 # issue prefetch. Default OFF, not in `production`; inert under `hardened`.
 small-lane-batch = ["alloc-global", "fastbin", "sefer-alloc-core?/small-lane-batch"]
+# P631 throwaway levers.
+lever-q = []
+lever-x = []
 bench-internals = ["sefer-alloc-core?/bench-internals"]
 exact-span-large = ["alloc-core", "sefer-alloc-core?/exact-span-large"]
 fastbin = ["alloc-global", "alloc-xthread", "sefer-alloc-core?/fastbin"]

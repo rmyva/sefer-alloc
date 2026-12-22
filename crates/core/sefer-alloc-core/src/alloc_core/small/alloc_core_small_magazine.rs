@@ -778,7 +778,13 @@ impl AllocCore {
         // `small-lane-batch`: a rejected entry was not linked, so such a run
         // keeps ordinary links.
         #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
-        if rejected == 0 && end - start >= crate::alloc_core::small::free_group::FreeGroup::MIN_RUN
+        if rejected == 0
+            && end - start >= crate::alloc_core::small::free_group::FreeGroup::MIN_RUN
+            // P631 `lever-s`: a contiguous run keeps ordinary links.
+            && !(cfg!(feature = "lever-s")
+                && blocks[end - 1].addr().abs_diff(blocks[start].addr())
+                    == (end - start - 1)
+                        * crate::alloc_core::size_classes::SizeClasses::block_size(class_idx))
         {
             crate::alloc_core::small::free_group::FreeGroup::seal_run(
                 base,

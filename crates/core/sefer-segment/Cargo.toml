@@ -35,6 +35,8 @@ compact-segment-prefix = []
 # feature (default OFF, not in `production`). Enable it through
 # `sefer-alloc-core`, whose bootstrap writes the primordial bank slot.
 free-lane-own-bank = []
+# P631 throwaway lever.
+lever-n = []
 fastbin = ["alloc-global", "alloc-xthread", "sefer-platform/fastbin"]
 hardened = ["fastbin", "misuse-checks"]
 internals = ["sefer-policy/internals", "sefer-platform/internals", "sefer-ghost/internals"]
