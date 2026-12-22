@@ -45,6 +45,10 @@ pub(super) mod alloc_core_small_reclaim;
 // `alloc_core_small_aux/` subdirectory, again through `#[path]`.
 #[path = "alloc_core_small_aux/alloc_core_small_refill_impl.rs"]
 pub(super) mod alloc_core_small_refill_impl;
+/// Lever C (throwaway arm): grouped free-list format.
+#[cfg(all(feature = "lever-c", not(feature = "hardened")))]
+#[path = "alloc_core_small_aux/free_group.rs"]
+pub(super) mod free_group;
 /// RAD-5 (plan Phase 5-E4), verdict GO — the typed, non-forgeable,
 /// move-consumed handle for the `dbg_decomp_reserve_and_keep`/
 /// `dbg_decomp_release` measurement hook pair.

@@ -559,6 +559,8 @@ large-dense-levers = ["alloc-global", "alloc-decommit", "sefer-alloc-core?/large
 # Task #435: default-off own-thread small-free memo-miss probe order.
 free-route-bank-first = ["alloc-global", "fastbin", "sefer-registry?/free-route-bank-first"]
 free-lane-own-bank = ["alloc-global", "fastbin", "sefer-registry?/free-lane-own-bank"]
+# Lever C (throwaway measurement arm): grouped per-class free lists.
+lever-c = ["alloc-global", "fastbin", "sefer-alloc-core?/lever-c"]
 own-bank-compact = ["sefer-segment?/own-bank-compact", "sefer-alloc-core?/own-bank-compact"]
 free-lane-header-owner = ["alloc-global", "fastbin", "sefer-registry?/free-lane-header-owner"]
 # #571 measurement-only levers (default OFF, not in `production`).

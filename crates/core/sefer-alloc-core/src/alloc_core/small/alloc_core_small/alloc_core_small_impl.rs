@@ -391,6 +391,9 @@ impl AllocCore {
         let new_head = if next.is_null() {
             FREE_LIST_NULL
         } else {
+            // Lever C: a group head's link word carries tag bits.
+            #[cfg(feature = "lever-c")]
+            let next = crate::alloc_core::small::free_group::untag(next);
             let bounds =
                 crate::alloc_core::config::continuation_bounds::ContinuationBounds::new(segment);
             Node::continuation_offset_or_fatal(segment, next, bounds)
@@ -573,6 +576,8 @@ impl AllocCore {
                 crate::alloc_core::config::continuation_bounds::ContinuationBounds::new(segment);
             #[cfg(feature = "hardened")]
             let mut slow = head_off;
+            #[cfg(all(feature = "lever-c", not(feature = "hardened")))]
+            let bump = meta.bump_of();
             let mut k = 0usize;
             while k < out.len() && head_off != FREE_LIST_NULL {
                 #[cfg(feature = "hardened")]
@@ -590,6 +595,35 @@ impl AllocCore {
                 );
                 // Dependent load: block bodies are never written on the pop path.
                 let next = Node::read_next(block_nn);
+                // Lever C: a group head serves its members with no further
+                // link load. A short `out` leaves an interior block as head.
+                #[cfg(all(feature = "lever-c", not(feature = "hardened")))]
+                if next.addr() & crate::alloc_core::small::free_group::TAG_MASK != 0 {
+                    let group = crate::alloc_core::small::free_group::FreeGroup::read(
+                        segment, head_off, next, size, bump, bounds,
+                    );
+                    // SAFETY: as the ordinary issue below.
+                    unsafe { meta.state_byte().write(head_off, class_idx, issue_state) };
+                    out[k] = block_ptr;
+                    k += 1;
+                    let mut i = 0;
+                    while i < group.len && k < out.len() {
+                        let off = group.members[i];
+                        #[cfg(debug_assertions)]
+                        debug_assert!(run.code_present(off));
+                        // SAFETY: bounds-checked member of this class's list.
+                        unsafe { meta.state_byte().write(off, class_idx, issue_state) };
+                        out[k] = Node::deref(segment, off as usize);
+                        k += 1;
+                        i += 1;
+                    }
+                    head_off = if i < group.len {
+                        group.members[i]
+                    } else {
+                        group.tail
+                    };
+                    continue;
+                }
                 #[cfg(feature = "hardened")]
                 let next_off = {
                     let next_off = Self::free_continuation(segment, head_off, class_idx, next);
