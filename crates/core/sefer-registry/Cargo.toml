@@ -54,6 +54,9 @@ free-lane-memo-bank = ["alloc-global", "fastbin"]
 free-lane-own-bank = ["alloc-global", "fastbin"]
 free-lane-header-owner = ["alloc-global", "fastbin"]
 # #571 measurement-only levers (default OFF, not in `production`).
+# w2: w without its two data-dependent branches; w3: only the next block, no branches.
+lever-w2 = ["lever-w"]
+lever-w3 = ["lever-w"]
 lever-w = ["alloc-global", "fastbin"]
 lever-d = ["alloc-global", "fastbin", "sefer-alloc-core?/lever-d"]
 bench-internals = ["sefer-alloc-core?/bench-internals"]

@@ -65,9 +65,12 @@ impl HeapCore {
         use crate::alloc_core::size_classes::SIZE_CLASS_TABLE;
         use crate::registry::heap_core::alloc::issue_prefetch::prefetch_block_for_write;
         let size = SIZE_CLASS_TABLE[c];
-        prefetch_block_for_write(issued, size);
-        if new_cnt != 0 {
-            let next = self.tcache.classes[c].slots[(new_cnt - 1) & (TCACHE_CAP - 1)];
+        if cfg!(not(feature = "lever-w3")) {
+            prefetch_block_for_write(issued, size);
+        }
+        // Under w2/w3 an empty magazine prefetches a stale slot: a hint cannot fault.
+        if cfg!(any(feature = "lever-w2", feature = "lever-w3")) || new_cnt != 0 {
+            let next = self.tcache.classes[c].slots[new_cnt.wrapping_sub(1) & (TCACHE_CAP - 1)];
             prefetch_block_for_write(next, size);
         }
     }

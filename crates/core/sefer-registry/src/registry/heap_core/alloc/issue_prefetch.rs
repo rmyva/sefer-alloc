@@ -29,7 +29,9 @@ fn prefetch_line_for_write(p: *mut u8) {
 #[inline(always)]
 pub(super) fn prefetch_block_for_write(p: *mut u8, size: usize) {
     prefetch_line_for_write(p);
-    if size > LINE {
+    // Under w2/w3 a second prefetch of the same line replaces a branch that
+    // mispredicts on mixed sizes.
+    if cfg!(any(feature = "lever-w2", feature = "lever-w3")) || size > LINE {
         prefetch_line_for_write(p.wrapping_add(size - 1));
     }
 }
