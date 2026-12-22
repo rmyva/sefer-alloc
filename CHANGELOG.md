@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Removal: the conditional carve-first line is closed, task #560 (2026-12-22)
+
+- [process fix] Removed the unreleased S0/S0b code of conditional carve-first (P621) and the P622 D0 slot: the public `CarveFirstMode`, `SeferCarveConfig` and `SeferAlloc::with_carve_config`, the predictor and `CARVE_COND_*` counters, the `sefer_carve_cond` judge arm and the judge keys `carve_first_mode_*`, `carve_cond_counters` and `p622_d0`, the tests `tests/p621_*.rs`, the six `p621/*` ghost rules with their fixtures, the check-matrix row and the `p622_slot` workflow with its tools. Unconditional `carve-first` (feature, `SeferConfig`, `with_sefer_config`, the `sefer_carve1` arm) is unchanged; `production` behavior and defaults are unchanged. Reason: The gain of the conditional mode cannot exceed that of unconditional `carve-first`, and unconditional `carve-first` does not bring `grow64` within 1.10 of mimalloc: in the P627 series `grow64` stays above 1.10 on all three AMD classes, and in P631 stage 2, on top of the newer levers, its upper bound on EPYC 9V45 is 1.124 while `wild` gets slower and exceeds 1.10 on two classes (P631 report not yet committed at the date of this note). Other levers reach the goal without it. The frozen rule of P627 section 8.7 left this line open; the closure is a later decision for the reason above, not an outcome of that rule.
+
 ### Bench: P627 G1 standing against mimalloc, task #569 (2026-12-22)
 
 - [measurement] `production-fast` does not meet the G1 time goal yet: 8 of 28 class-scenario cells are above 1.10 against mimalloc (`grow64` and `wild` on three AMD classes, `phase` on two classes); plain `production` has 14. No memory violation for either. 24 jobs with a random link order per round; no runtime code or default changed (`docs/perf/P627_G1_LAYOUT_RANDOMIZED_STANDING_RESULTS.md`).
