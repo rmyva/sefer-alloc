@@ -137,6 +137,15 @@ impl SegmentTable {
         Some(last.wrapping_sub(TAG))
     }
 
+    /// Measurement-only: `own_bank_root`, and a hit arms the memo.
+    #[inline(always)]
+    pub fn own_bank_root_arm(&mut self, key: usize) -> Option<*mut u8> {
+        let root = self.own_bank_root(key)?;
+        self.last_key = key;
+        self.last_root = root;
+        Some(root)
+    }
+
     /// Store `root` (null empties the slot).
     #[inline(always)]
     fn bank_store(&mut self, i: usize, root: *mut u8) {

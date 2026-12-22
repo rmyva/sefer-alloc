@@ -37,6 +37,17 @@ impl HeapCore {
         let tag = LiveTag::of_seed(seed);
         let c = tag.class();
         let key = ptr.addr() & !(crate::alloc_core::os::SEGMENT - 1);
+        #[cfg(feature = "free-lane-memo-bank")]
+        let root = {
+            let (memo_key, memo_root) = self.core.tier1_memo();
+            if memo_key == key {
+                memo_root
+            } else if let Some(root) = self.core.own_bank_root_arm(key) {
+                root
+            } else {
+                return lane_miss(ptr, layout, self);
+            }
+        };
         #[cfg(feature = "free-lane-own-bank")]
         let Some(root) = self.core.own_bank_root(key) else {
             return lane_miss(ptr, layout, self);
@@ -54,9 +65,17 @@ impl HeapCore {
             }
             root
         };
-        #[cfg(not(any(feature = "free-lane-header-owner", feature = "free-lane-own-bank")))]
+        #[cfg(not(any(
+            feature = "free-lane-header-owner",
+            feature = "free-lane-own-bank",
+            feature = "free-lane-memo-bank"
+        )))]
         let (memo_key, root) = self.core.tier1_memo();
-        #[cfg(not(any(feature = "free-lane-header-owner", feature = "free-lane-own-bank")))]
+        #[cfg(not(any(
+            feature = "free-lane-header-owner",
+            feature = "free-lane-own-bank",
+            feature = "free-lane-memo-bank"
+        )))]
         if memo_key != key {
             return lane_second_chance(ptr, layout, self);
         }
@@ -129,7 +148,11 @@ impl HeapCore {
 /// and misses enter the unchanged chain. Out of line and cold: the memo-hit path
 /// is untouched.
 #[cfg_attr(
-    any(feature = "free-lane-header-owner", feature = "free-lane-own-bank"),
+    any(
+        feature = "free-lane-header-owner",
+        feature = "free-lane-own-bank",
+        feature = "free-lane-memo-bank"
+    ),
     allow(dead_code)
 )]
 #[cold]
