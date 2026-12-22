@@ -711,7 +711,11 @@ impl AllocCore {
         #[cfg(any(feature = "misuse-checks", debug_assertions))]
         let span: usize = bump.saturating_sub(payload_start);
         // Lever C: group the run's links; writes only blocks linked here.
-        #[cfg(all(feature = "lever-c", not(feature = "hardened")))]
+        #[cfg(all(
+            feature = "lever-c",
+            not(feature = "lever-c2"),
+            not(feature = "hardened")
+        ))]
         let mut group = crate::alloc_core::small::free_group::FreeGroupWriter::new(
             crate::alloc_core::size_classes::SizeClasses::block_size(class_idx),
             old_head,
@@ -778,12 +782,29 @@ impl AllocCore {
                     crate::alloc_core::state_byte::StateByte::FREE,
                 )
             };
-            #[cfg(all(feature = "lever-c", not(feature = "hardened")))]
+            #[cfg(all(
+                feature = "lever-c",
+                not(feature = "lever-c2"),
+                not(feature = "hardened")
+            ))]
             group.push(base, block_nn, off);
             prev_ptr = block_nn.as_ptr();
         }
-        #[cfg(all(feature = "lever-c", not(feature = "hardened")))]
+        #[cfg(all(
+            feature = "lever-c",
+            not(feature = "lever-c2"),
+            not(feature = "hardened")
+        ))]
         group.finish(base, prev_ptr);
+        #[cfg(all(feature = "lever-c2", not(feature = "hardened")))]
+        if rejected == 0 && end - start >= crate::alloc_core::small::free_group::MIN_RUN {
+            crate::alloc_core::small::free_group::seal_run(
+                base,
+                &blocks[start..end],
+                crate::alloc_core::size_classes::SizeClasses::block_size(class_idx),
+                old_head,
+            );
+        }
         let accepted_count = end - start - rejected;
 
         // Write the new head ONCE (only if ≥1 block was accepted). Mirrors the

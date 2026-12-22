@@ -561,6 +561,7 @@ free-route-bank-first = ["alloc-global", "fastbin", "sefer-registry?/free-route-
 free-lane-memo-bank = ["alloc-global", "fastbin", "sefer-registry?/free-lane-memo-bank"]
 free-lane-own-bank = ["alloc-global", "fastbin", "sefer-registry?/free-lane-own-bank"]
 # Lever C (throwaway measurement arm): grouped per-class free lists.
+lever-c2 = ["lever-c", "sefer-alloc-core?/lever-c2"]
 lever-c = ["alloc-global", "fastbin", "sefer-alloc-core?/lever-c"]
 own-bank-compact = ["sefer-segment?/own-bank-compact", "sefer-alloc-core?/own-bank-compact"]
 free-lane-header-owner = ["alloc-global", "fastbin", "sefer-registry?/free-lane-header-owner"]

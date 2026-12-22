@@ -63,7 +63,51 @@ fn prefetch_write(p: *mut u8) {
     let _ = p;
 }
 
+/// Shortest run that lever C2 groups.
+#[cfg(feature = "lever-c2")]
+pub(in crate::alloc_core) const MIN_RUN: usize = 4;
+
+/// Lever C2: turn an already linked run (`run[0]` linked first, onto `old_head`)
+/// into groups, from the top of the list down. Every link word is already an
+/// ordinary one; only group heads are rewritten.
+#[cfg(feature = "lever-c2")]
+#[inline(always)]
+pub(in crate::alloc_core) fn seal_run(
+    base: *mut u8,
+    run: &[*mut u8],
+    block_size: usize,
+    old_head: u32,
+) {
+    let cap = max_words(block_size) + 1;
+    let off = |i: usize| run[i].addr().wrapping_sub(base.addr()) as u32;
+    let mut hi = run.len();
+    while hi >= 2 {
+        let m = cap.min(hi);
+        let n = m - 1;
+        let head = Node::deref(base, off(hi - 1) as usize);
+        let put = |i: usize, v: u32| {
+            // SAFETY: `head` is a free block of this class linked by this same
+            // flush; `i < n <= max_words(size)`, so the word lies inside it.
+            unsafe {
+                head.add(NODE_SIZE + WORD * i)
+                    .cast::<u32>()
+                    .write_unaligned(v);
+            }
+        };
+        for i in 0..n - 1 {
+            put(i, off(hi - 3 - i));
+        }
+        put(n - 1, if hi > m { off(hi - m - 1) } else { old_head });
+        if let Some(head) = NonNull::new(head) {
+            let g1 = Node::deref(base, off(hi - 2) as usize);
+            Node::write_next(head, g1.map_addr(|a| a | n));
+        }
+        hi -= m;
+    }
+}
+
 /// Flush-side grouping of one same-segment run.
+#[cfg(not(feature = "lever-c2"))]
 pub(in crate::alloc_core) struct FreeGroupWriter {
     /// `win[0]` = block below the open group; `win[1..=len]` = its members,
     /// oldest first.
@@ -73,6 +117,7 @@ pub(in crate::alloc_core) struct FreeGroupWriter {
     cap: usize,
 }
 
+#[cfg(not(feature = "lever-c2"))]
 impl FreeGroupWriter {
     #[inline(always)]
     pub(in crate::alloc_core) fn new(block_size: usize, old_head: u32) -> Self {
