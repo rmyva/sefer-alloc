@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        host: [1, 2, 3, 4]
+        host: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -36,21 +36,20 @@ jobs:
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP/out"; : > "$OUT/raw.jsonl"
-          for s in grow64 growmix regrow wild; do
-            for r in $(seq 0 11); do
-              for k in $(seq 0 11); do
-                if [ $((r % 2)) -eq 0 ]; then i=$(( (r + k) % 12 + 1 )); arms="sefer mi"; else i=$(( (r + 12 - k) % 12 + 1 )); arms="mi sefer"; fi
-                for a in $arms; do
-                  line=$(env -i PATH="$PATH" HOME="$HOME" "$OUT/bin/s$i" "$s" "$a" 1 1)
-                  printf '{"commit":"s%s","round":%s,"slot":%s,"rec":%s}\n' "$i" "$r" "$k" "$line" >> "$OUT/raw.jsonl"
-                done
+          for r in $(seq 0 11); do
+            for s in wild phase regrow burst; do
+              if [ $((r % 2)) -eq 0 ]; then arms="sefer mi mi sefer"; else arms="mi sefer sefer mi"; fi
+              for a in $arms; do
+                line=$(env -i WJ_PROF=1 PATH="$PATH" HOME="$HOME" "$OUT/bin/s$((r + 1))" "$s" "$a" 1 1)
+                printf '{"round":%s,"rec":%s}\n' "$r" "$line" >> "$OUT/raw.jsonl"
               done
             done
           done
+          test "$(wc -l < "$OUT/raw.jsonl")" -eq 192
           wc -l "$OUT/raw.jsonl"
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: p782-layout-${{ matrix.host }}
+          name: p565-${{ matrix.host }}
           path: ${{ runner.temp }}/out/
           retention-days: 30
