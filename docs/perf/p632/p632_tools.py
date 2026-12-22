@@ -1,24 +1,20 @@
 #!/usr/bin/env python3
 """P632: the rare slow mode of `production-fast` in scenario `phase`. Stdlib only.
 
-repro    the claim, from the packed P627 and P630 records
-rate     part A: many launches, address randomisation on
-sweep    part B: `setarch -R`, the initial stack moved in 16 B steps
-shift    part C: heap padding, mmap base, full scale, at the slow pads of B
-perf     hardware counters at slow and fast pads, if the host has any
-analyze  the decision rules of .github/workflows/p632-slow-mode.yml
+repro     the claim, from the packed P627 and P630 records
+schedule  stage 2: the launch list of one part (the workflow's shell loop runs it)
+one       stage 2: one launch through a python parent, as stage 1 did it
+analyze   the decision rules of .github/workflows/p632-slow-mode.yml
 --selftest
 """
 
 import argparse
 import collections
 import gzip
-import hashlib
 import json
 import math
 import os
 import pathlib
-import platform
 import random
 import re
 import statistics
@@ -28,27 +24,6 @@ import tarfile
 import tempfile
 
 THRESHOLD = 1.15  # slow: above this multiple of the group's baseline
-PADS = 256  # 256 pads x 16 B = one page of stack offsets
-SWEEP_SCALE = '0.5'
-ROUNDS = 70
-NEAR = 16  # bytes: tolerance when two stack offsets are compared
-MAX_SET = 64  # more confirmed pads than this is not a narrow set
-# binary codes, all of one length: argv[0] is on the stack
-RATE_BINS = ('fa1', 'fa2', 'fa3')
-RATE_OTHERS = ('pr1', 'np1', 'ng1', 'nw1', 'mg1', 'ln1')
-SWEEP_BINS = ('fa1', 'fa2', 'np1', 'ng1', 'nw1', 'mg1', 'ln1', 'ss1')
-KNOCKOUTS = ('np', 'ng', 'nw', 'mg', 'ln')
-NAMES = {'fa': 'production-fast', 'pr': 'production', 'np': 'no issue prefetch',
-         'ng': 'no grouped links', 'nw': 'no prefetchw at all', 'mg': '16-slot magazine',
-         'ln': 'own-bank lane only', 'ss': 'HeapSlot moved by 2048 B'}
-HEAP_PADS = (256, 512, 1024, 1536, 2048, 2560, 3072, 3584)
-# KiB of RLIMIT_STACK: above 128 MiB each extra page moves the mmap base by one page
-STACK_KIB = tuple(262144 + 4 * k for k in (0, 1, 2, 3, 5, 9, 17, 33)) + (524288,)
-PERF_EVENTS = ('cycles', 'instructions', 'ld_blocks_partial.address_alias',
-               'ld_blocks.store_forward', 'machine_clears.count',
-               'machine_clears.memory_ordering', 'ls_bad_status2.stli_other',
-               'L1-dcache-load-misses', 'dTLB-load-misses', 'branch-misses')
-CHI2_CRIT = {1: 10.83, 3: 16.27, 7: 24.32, 15: 37.70}  # p = 0.001
 
 
 def class_of(cpu_model):
@@ -206,476 +181,378 @@ def repro_p630(package):
                 '%s=%d/%d' % (a, tally[key][a], total[key][a]) for a in total[key])))
 
 
-# ---------------------------------------------------------------- collection
+# ---------------------------------------------------------------- stage 2: launches
 
-def launch(binary, scale, pad=0, heap_pad=0, stack_kib=0, aslr=True, pin=None, wrapper=()):
-    """One process; the environment holds only the three P632 variables."""
-    env = {'P632': '1', 'P632_HEAP_PAD': '%05d' % heap_pad, 'P632_PAD': 'x' * (16 * pad)}
-    command = [str(binary), 'phase', 'sefer', '1', scale]
-    if not aslr:
-        command = ['/usr/bin/setarch', platform.machine(), '-R'] + command
-
-    def prepare():
-        if pin is not None:
-            os.sched_setaffinity(0, {pin})
-        if stack_kib:
-            import resource
-            hard = resource.getrlimit(resource.RLIMIT_STACK)[1]
-            resource.setrlimit(resource.RLIMIT_STACK, (stack_kib * 1024, hard))
-
-    record = {'bin': pathlib.Path(binary).name, 'scale': scale, 'pad': pad,
-              'heap_pad': heap_pad, 'stack_kib': stack_kib}
-    try:
-        done = subprocess.run(list(wrapper) + command, env=env, capture_output=True,
-                              text=True, timeout=180, preexec_fn=prepare)
-    except (OSError, subprocess.SubprocessError) as error:
-        record.update(rc=-1, error=type(error).__name__)
-        return record
-    record.update(parse_output(done.stdout, done.stderr), rc=done.returncode)
-    return record
+LINK_ORDERS = 12  # section orders of f, fs, p, fp, as P631 linked them
+ROUNDS = 120  # part A rounds; a round runs every entry of A_ITEMS once
+A0_RUNS = 150  # f before any other load
+WARM_RUNS = 324  # `wild` launches, as many as P631 ran before `phase`
+PADS = 256  # 256 pads x 16 B = one page of stack offsets
+MAX_RERUN = 48  # a wider flagged set is rerun on a sample
+MAX_KNOCK_PADS = 8
+# (condition, build); the builds under S appear twice: they carry the main question
+A_ITEMS = (('S', 'f'), ('S', 'fs'), ('S', 'p'), ('E', 'f'), ('L', 'f'), ('P', 'fp'),
+           ('PE', 'fp'), ('ALL', 'fp'), ('S', 'f'), ('S', 'fs'), ('S', 'p'))
+FACTORS = (('E', 'f', 'environment block of stage 1'), ('L', 'f', 'python launcher'),
+           ('P', 'fp', 'probe code in the judge'), ('PE', 'fp', 'probe code, probe environment'),
+           ('ALL', 'fp', 'the whole stage 1 set-up'))
+SWEEP_BINS = ('f-1', 'f-2', 'fs-1', 'fs-2')
+# knockout binaries have names as long as `f-1`: argv[0] is on the stack
+KNOCK = {'n': 'no issue prefetch', 'g': 'no grouped links', 'w': 'no prefetchw at all',
+         'm': '16-slot magazine', 'l': 'own-bank lane only', 't': 'HeapSlot moved by 2048 B'}
+PROBE_ENV = {'P632': '1', 'P632_HEAP_PAD': '00000', 'P632_PAD': ''}
 
 
-def parse_output(stdout, stderr):
-    out = {}
-    for line in stdout.splitlines():
-        if line.startswith('{'):
-            judge = json.loads(line)
-            out.update(ns=judge['ns_per_op'], user_ms=judge['user_ms'],
-                       kernel_ms=judge['kernel_ms'], faults=judge['faults'],
-                       checksum=judge['checksum'], ops=judge['ops'])
-            break
-    for line in stderr.splitlines():
-        if line.startswith('P632 '):
-            out.update(json.loads(line[5:]))
-            out['sp'] = out.pop('startstack')
+def line(part, cond, binary, pad=0, scale='1', scenario='phase', rep=0):
+    return '%s %s %s %d %s %s %d' % (part, cond, binary, pad, scale, scenario, rep)
+
+
+def schedule_a0():
+    return [line('A0', 'S', 'f-%d' % (i % LINK_ORDERS + 1), rep=i) for i in range(A0_RUNS)]
+
+
+def schedule_warm():
+    return [line('W', 'S', 'f-%d' % (i % LINK_ORDERS + 1), scenario='wild', rep=i)
+            for i in range(WARM_RUNS)]
+
+
+def schedule_a():
+    out = []
+    for r in range(ROUNDS):
+        shift = r // LINK_ORDERS % len(A_ITEMS)
+        items = A_ITEMS[shift:] + A_ITEMS[:shift]
+        if r % 2:
+            items = items[::-1]
+        out += [line('A', c, '%s-%d' % (b, r % LINK_ORDERS + 1), rep=r) for c, b in items]
     return out
 
 
-class Sink:
-    def __init__(self, directory, name):
-        self.directory = pathlib.Path(directory)
-        self.file = open(self.directory / name, 'a', encoding='utf-8', newline='\n')
-        self.failed = self.total = 0
-
-    def add(self, record, **extra):
-        record.update(extra)
-        self.total += 1
-        if record.get('rc') != 0 or 'ns' not in record or 'sp' not in record:
-            self.failed += 1
-        self.file.write(json.dumps(record, sort_keys=True) + '\n')
-        self.file.flush()
-        return record
-
-    def close(self):
-        self.file.close()
-        print('%d launches, %d failed' % (self.total, self.failed))
-        if self.failed * 100 > self.total:
-            sys.exit('more than 1% of the launches failed')
+def schedule_sweep():
+    return [line('B', 'R', code, pad) for code in SWEEP_BINS for pad in range(PADS)]
 
 
-def rate(args):
-    sink = Sink(args.out, 'raw.jsonl')
-    items = list(RATE_BINS) + list(RATE_OTHERS) * 2
-    for r in range(args.rounds):
-        shift = r % len(items)
-        order = items[shift:] + items[:shift]
-        if r % 2:
-            order.reverse()
-        for position, code in enumerate(order):
-            sink.add(launch(pathlib.Path(args.bins) / code, '1'),
-                     part='A', round=r, position=position)
-    sink.close()
-
-
-def usable(records):
-    return [r for r in records if r.get('rc') == 0 and 'ns' in r and 'sp' in r]
-
-
-def flagged_pads(records):
-    base = quantile([r['ns'] for r in records], 0.25)
-    return [r['pad'] for r in records if r['ns'] > THRESHOLD * base], base
-
-
-def one_cpu():
-    cpus = sorted(os.sched_getaffinity(0))
-    return cpus[len(cpus) // 2]
-
-
-def sweep(args):
-    """`fa1` picks the scale: full scale for every build if it shows nothing at 0.5."""
-    sink = Sink(args.out, 'raw.jsonl')
-    pin = one_cpu()
-
-    def pass_over(code, scale):
-        binary = pathlib.Path(args.bins) / code
-        first = [sink.add(launch(binary, scale, pad=pad, aslr=False, pin=pin), part='B', rep=0)
-                 for pad in range(PADS)]
-        flagged, _ = flagged_pads(usable(first))
-        # a wide flagged set is rerun on a sample only
-        if len(flagged) > 48:
-            flagged = flagged[::len(flagged) // 32]
-        for rep in (1, 2, 3):
-            for pad in flagged:
-                sink.add(launch(binary, scale, pad=pad, aslr=False, pin=pin), part='B', rep=rep)
-        print('%s scale %s: %d flagged pads' % (code, scale, len(flagged)), flush=True)
-        return flagged
-
-    scale = SWEEP_SCALE
-    for code in SWEEP_BINS:
-        if not pass_over(code, scale) and code == 'fa1' and pass_over(code, '1'):
-            scale = '1'
-    sink.close()
-
-
-def confirmed(records):
-    """B records of one (bin, scale): flagged count of the full pass, the pads
-    rerun, and {pad: sp mod 4096} of the pads slow in 2 of 3 reruns."""
-    first = [r for r in records if r['rep'] == 0]
+def pass_of(records, code):
+    """(baseline, flagged pads) of the first pass of a binary."""
+    first = [r for r in records if r['part'] == 'B' and r['bin'] == code and r['rep'] == 0]
     if not first:
-        return 0, [], {}
-    flagged, base = flagged_pads(first)
+        return None, []
+    base = quantile([r['ns'] for r in first], 0.25)
+    return base, [r['pad'] for r in first if r['ns'] > THRESHOLD * base]
+
+
+def confirmed_pads(records, code):
+    """Flagged pads that are slow in all three reruns."""
+    base, flagged = pass_of(records, code)
     again = collections.defaultdict(list)
     for r in records:
-        if r['rep']:
+        if r['part'] == 'B' and r['bin'] == code and r['rep']:
             again[r['pad']].append(r['ns'] > THRESHOLD * base)
-    sp = {r['pad']: r['sp'] % 4096 for r in first}
-    rerun = [p for p in flagged if p in again]
-    return len(flagged), rerun, {p: sp[p] for p in rerun if sum(again[p]) >= 2}
+    return sorted(p for p in flagged if len(again.get(p, ())) == 3 and all(again[p]))
 
 
-def sweep_sets(records, code):
-    """The pass of `code` that was rerun: scale 1 replaces an empty scale 0.5 pass."""
-    mine = [r for r in records if r['part'] == 'B' and r['bin'] == code]
-    result = (0, [], {})
-    for scale in (SWEEP_SCALE, '1'):
-        here = [r for r in mine if r['scale'] == scale]
-        if here and not result[0]:
-            result = confirmed(here)
-    return result
+def schedule_rerun(records):
+    out = []
+    for code in SWEEP_BINS:
+        flagged = pass_of(records, code)[1]
+        if len(flagged) > MAX_RERUN:
+            flagged = flagged[::len(flagged) // 32]
+        out += [line('B', 'R', code, pad, rep=rep) for rep in (1, 2, 3) for pad in flagged]
+    return out
 
+
+def knock_pads(records):
+    pads = sorted(set(confirmed_pads(records, 'f-1')) | set(confirmed_pads(records, 'f-2')))
+    return pads[::max(1, len(pads) // MAX_KNOCK_PADS)][:MAX_KNOCK_PADS]
+
+
+def schedule_knock(records):
+    """Empty when `f` has no deterministic slow setting."""
+    out = []
+    pads = knock_pads(records)
+    for rep in (1, 2, 3):
+        for pad in pads:
+            for code in ['f-1'] + ['%s-1' % k for k in KNOCK]:
+                out.append(line('K', 'R', code, pad, rep=rep))
+            # the slot shift predicts the set 2048 B = 128 pads away
+            out.append(line('K', 'R', 't-1', (pad + 128) % PADS, rep=rep))
+    return out
+
+
+def schedule(args):
+    fixed = {'a0': schedule_a0, 'warm': schedule_warm, 'a': schedule_a, 'sweep': schedule_sweep}
+    if args.part in fixed:
+        lines = fixed[args.part]()
+    else:
+        build = schedule_rerun if args.part == 'rerun' else schedule_knock
+        lines = build(read_records(args.out))
+    sys.stdout.reconfigure(newline='\n')  # the shell reads these lines
+    sys.stdout.write(''.join(x + '\n' for x in lines))
+
+
+def one(args):
+    """A launch from a python parent, as stage 1 made it (fork, not posix_spawn)."""
+    env = (PROBE_ENV if args.env == 'probe' else
+           {'PATH': os.environ['PATH'], 'HOME': os.environ['HOME']})
+    done = subprocess.run([args.binary, args.scenario, 'sefer', '1', args.scale], env=env,
+                          capture_output=True, text=True, timeout=180,
+                          preexec_fn=(lambda: None) if os.name == 'posix' else None)
+    for text in done.stdout.splitlines():
+        if text.startswith('{'):
+            print(text)
+            break
+    sys.exit(done.returncode)
+
+
+# ---------------------------------------------------------------- stage 2: decision rules
 
 def read_records(directory):
+    out, failed, total = [], 0, 0
     path = pathlib.Path(directory) / 'raw.jsonl'
-    return usable([json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()])
+    for text in path.read_text(encoding='utf-8').splitlines():
+        r = json.loads(text)
+        total += 1
+        judge = r.pop('rec')
+        if r.pop('rc') != 0 or not judge:
+            failed += 1
+            continue
+        r.update(ns=judge['ns_per_op'], faults=judge['faults'],
+                 work=(judge['scenario'], judge['ops'], judge['checksum']),
+                 arm=r['bin'].rsplit('-', 1)[0])
+        out.append(r)
+    if failed * 100 > total:
+        sys.exit('%s: %d of %d launches failed' % (directory, failed, total))
+    work = collections.defaultdict(set)
+    for r in out:
+        work[(r['work'][0], r['scale'])].add(r['work'])
+    if any(len(v) != 1 for v in work.values()):
+        sys.exit('%s: the builds did not run the same workload' % directory)
+    return out
 
 
-def slow_and_fast_pads(records, count_slow, count_fast):
-    _, flagged, slow = sweep_sets(records, 'fa1')
-    pads = sorted(slow)
-    pads = pads[::max(1, len(pads) // count_slow)][:count_slow]
-    fast = [p for p in range(7, PADS, 41) if p not in flagged and p not in slow][:count_fast]
-    return pads, fast
-
-
-def shift(args):
-    records = read_records(args.out)
-    slow, fast = slow_and_fast_pads(records, 6, 2)
-    sink = Sink(args.out, 'raw.jsonl')
-    binary = pathlib.Path(args.bins) / 'fa1'
-    pin = one_cpu()
-    for pad in slow + fast:
-        kind = 'slow' if pad in slow else 'fast'
-        for rep in (1, 2, 3):
-            sink.add(launch(binary, '1', pad=pad, aslr=False, pin=pin),
-                     part='C', what='full', kind=kind, rep=rep)
-        for heap_pad in HEAP_PADS:
-            sink.add(launch(binary, '1', pad=pad, heap_pad=heap_pad, aslr=False, pin=pin),
-                     part='C', what='heap', kind=kind, rep=0)
-        for stack_kib in STACK_KIB:
-            record = launch(binary, '1', pad=pad, stack_kib=stack_kib, aslr=False, pin=pin)
-            if record.get('error'):
-                print('stack limit %d KiB refused: skipped' % stack_kib)
-                continue
-            sink.add(record, part='C', what='mmap', kind=kind, rep=0)
-    print('slow pads %s, fast pads %s' % (slow, fast))
-    sink.close()
-
-
-def perf_counts(text):
-    counts = {}
-    for line in text.splitlines():
-        cells = line.split(';')
-        if len(cells) > 2 and cells[0].replace('.', '').isdigit():
-            counts[cells[2]] = float(cells[0])
-    return counts
-
-
-def perf(args):
-    """Never fails the job: GitHub hosts often expose no PMU."""
-    try:
-        events = [e for e in PERF_EVENTS
-                  if perf_counts(subprocess.run(['perf', 'stat', '-x', ';', '-e', e, '--', 'true'],
-                                                capture_output=True, text=True).stderr)]
-    except OSError:
-        events = []
-    if 'cycles' not in events:
-        print('perf: no hardware counters on this host (supported: %s)' % events)
-        return
-    records = read_records(args.out)
-    slow, fast = slow_and_fast_pads(records, 2, 2)
-    pin = one_cpu()
-    binary = pathlib.Path(args.bins) / 'fa1'
-    target = {r['pad']: r['sp'] % 4096 for r in records
-              if r['part'] == 'B' and r['bin'] == 'fa1'}
-    out_file = pathlib.Path(args.out) / 'perf.txt'
-    with open(pathlib.Path(args.out) / 'perf.jsonl', 'w', encoding='utf-8', newline='\n') as sink:
-        for pad in slow + fast:
-            wrapper = ['perf', 'stat', '-x', ';', '-o', str(out_file), '-e', ','.join(events), '--']
-            # perf may add to the environment: move the pad back onto the sweep's offset
-            probe = launch(binary, '1', pad=pad, aslr=False, pin=pin, wrapper=wrapper)
-            if 'sp' not in probe:
-                continue
-            fixed = (pad + (probe['sp'] - target[pad]) // 16) % PADS
-            for rep in range(3):
-                record = launch(binary, '1', pad=fixed, aslr=False, pin=pin, wrapper=wrapper)
-                record.update(kind='slow' if pad in slow else 'fast', sweep_pad=pad, rep=rep,
-                              events=perf_counts(out_file.read_text(encoding='utf-8')))
-                sink.write(json.dumps(record, sort_keys=True) + '\n')
-                print(record['kind'], pad, record.get('ns'), record['events'])
-    out_file.unlink(missing_ok=True)
-
-
-# ---------------------------------------------------------------- decision rules
-
-def near(a, others, tolerance=NEAR):
-    return any(min((a - b) % 4096, (b - a) % 4096) <= tolerance for b in others)
-
-
-def analyze_job(records):
-    out = {'A': {}, 'B': {}}
-    by_bin = collections.defaultdict(list)
+def mark_slow(records):
+    """P631's reading: above THRESHOLD x the median of (part, condition, build)."""
+    groups = collections.defaultdict(list)
     for r in records:
-        if r['part'] == 'A':
-            by_bin[r['bin']].append(r)
-    for code, mine in by_bin.items():
-        median = statistics.median(r['ns'] for r in mine)
-        for r in mine:
+        if r['part'] in ('A0', 'A'):
+            groups[(r['part'], r['cond'], r['arm'])].append(r)
+    for group in groups.values():
+        median = statistics.median(r['ns'] for r in group)
+        for r in group:
             r['slow'] = r['ns'] > THRESHOLD * median
-    for name in sorted({c[:2] for c in by_bin}):
-        mine = [r for c in by_bin if c[:2] == name for r in by_bin[c]]
-        out['A'][name] = mine
-    for code in sorted({r['bin'] for r in records if r['part'] == 'B'}):
-        out['B'][code] = sweep_sets(records, code)
+    return groups
+
+
+def fisher_less(k1, n1, k2, n2):
+    """One-sided p that rate 1 is this far below rate 2 by chance."""
+    slow, total = k1 + k2, n1 + n2
+    low = max(0, slow - n2)
+    ways = sum(math.comb(slow, i) * math.comb(total - slow, n1 - i) for i in range(low, k1 + 1))
+    return ways / math.comb(total, n1)
+
+
+def rate_of(cell):
+    return cell[0] / cell[1] if cell[1] else 0.0
+
+
+def baseline_state(f, p):
+    if rate_of(f) < 0.015:
+        return 'NOT REPRODUCED'
+    if rate_of(f) >= 0.03 and fisher_less(p[0], p[1], f[0], f[1]) < 0.01:
+        return 'REPRODUCED'
+    return 'INCONCLUSIVE'
+
+
+def gone(x, f, p):
+    """x is far below f and no higher than production."""
+    return (rate_of(x) <= rate_of(f) / 3 and fisher_less(x[0], x[1], f[0], f[1]) < 0.001
+            # fisher_less(p, x) is the chance that x is this far ABOVE production
+            and fisher_less(p[0], p[1], x[0], x[1]) >= 0.01)
+
+
+def factor_state(x, f, p):
+    if not x[1]:
+        return 'no data'
+    if gone(x, f, p):
+        return 'SWITCHES THE MODE OFF'
+    if rate_of(x) >= rate_of(f) * 2 / 3:
+        return 'no effect'
+    return 'partial or unclear'
+
+
+def overlaps(a, b):
+    """Same stack offset, allowing one 16 B step (the path of fs is one byte longer)."""
+    return any(min((x - y) % PADS, (y - x) % PADS) <= 1 for x in a for y in b)
+
+
+def fs_state(f, fs, p, f_pads, fs_pads):
+    if fs_pads or rate_of(fs) >= rate_of(f) * 2 / 3:
+        if fs_pads and f_pads and not overlaps(f_pads, fs_pads):
+            return 'fs does NOT remove the mode: it MOVES it (other stack offsets)'
+        if fs_pads and f_pads:
+            return 'fs does NOT remove the mode: it keeps it at the same stack offsets'
+        return 'fs does NOT remove the mode'
+    if gone(fs, f, p):
+        return 'fs REMOVES the mode'
+    return 'fs reduces the mode; removal is not shown'
+
+
+def knock_state(slow, total):
+    if not total:
+        return 'no data'
+    if slow * 3 >= total * 2:
+        return 'slow there: kept'
+    if slow * 10 <= total:
+        return 'not slow there: removed or moved'
+    return 'unclear'
+
+
+def job_data(records):
+    groups = mark_slow(records)
+    cells = {(part, cond, arm): (sum(r['slow'] for r in g), len(g))
+             for (part, cond, arm), g in groups.items()}
+    pads = {}
+    for code in SWEEP_BINS:
+        arm = code.rsplit('-', 1)[0]
+        pads.setdefault(arm, set()).update(confirmed_pads(records, code))
+    knock = collections.defaultdict(lambda: [0, 0])
+    base = pass_of(records, 'f-1')[0]
+    chosen = set(knock_pads(records))
+    for r in records:
+        if r['part'] == 'K':
+            name = r['arm']
+            if name == 't' and r['pad'] not in chosen:
+                name = 't+2048'
+            knock[name][0] += r['ns'] > THRESHOLD * base
+            knock[name][1] += 1
+    return cells, pads, {k: tuple(v) for k, v in knock.items()}, groups
+
+
+def add_cells(into, cells):
+    for key, (k, n) in cells.items():
+        a, b = into.get(key, (0, 0))
+        into[key] = (a + k, b + n)
+
+
+def verdicts(cells, pads):
+    """The lines of one job, one class or the pool of reproduced classes."""
+    def cell(part, cond, arm):
+        return cells.get((part, cond, arm), (0, 0))
+
+    f, fs, p = cell('A', 'S', 'f'), cell('A', 'S', 'fs'), cell('A', 'S', 'p')
+    state = baseline_state(f, p)
+    out = ['baseline (P631 launch): f %d/%d, fs %d/%d, production %d/%d: %s'
+           % (f + fs + p + (state,))]
+    if state != 'REPRODUCED':
+        out.append('no factor or fs verdict without a reproduced baseline')
+    for cond, arm, name in FACTORS:
+        x = cell('A', cond, arm)
+        out.append('%-32s %d/%d (p %.1e)%s' % (
+            name, x[0], x[1], fisher_less(x[0], x[1], f[0], f[1]) if x[1] and f[1] else 1.0,
+            ': ' + factor_state(x, f, p) if state == 'REPRODUCED' else ''))
+    x = cell('A0', 'S', 'f')
+    out.append('%-32s %d/%d%s' % (
+        'before any other load', x[0], x[1],
+        ': ' + factor_state(x, f, p) if state == 'REPRODUCED' else ''))
+    out.append('confirmed stack pads: f %s; fs %s'
+               % (sorted(pads.get('f', ())), sorted(pads.get('fs', ()))))
+    if state == 'REPRODUCED':
+        out.append(fs_state(f, fs, p, pads.get('f', set()), pads.get('fs', set())))
+    return state, out
+
+
+def knock_lines(knock):
+    if not knock:
+        return ['knockouts not run: f has no deterministic slow setting']
+    names = dict(KNOCK, f='production-fast (reference)')
+    names['t+2048'] = 'slot shift, pads moved by 2048 B'
+    out = ['%-34s %d/%d slow: %s' % (names[k], s, n, knock_state(s, n))
+           for k, (s, n) in sorted(knock.items())]
+    same = knock_state(*knock.get('t', (0, 0)))
+    moved = knock_state(*knock.get('t+2048', (0, 0)))
+    if same.startswith('not') and moved.startswith('slow'):
+        out.append('partner of the stack access: in HeapSlot (magazine or HeapCore)')
+    elif same.startswith('slow'):
+        out.append('partner of the stack access: not in HeapSlot')
     return out
-
-
-def sets_of(job, name):
-    """Over the link orders of one build: (most flagged pads in a pass, pads rerun,
-    pads confirmed, their sp mod 4096)."""
-    widest, tried, good, sp = 0, 0, 0, set()
-    for code, (flagged, rerun, found) in job['B'].items():
-        if code[:2] == name:
-            widest = max(widest, flagged)
-            tried += len(rerun)
-            good += len(found)
-            sp |= set(found.values())
-    return widest, tried, good, sp
-
-
-def fraction(records):
-    return sum(r['slow'] for r in records) / len(records) if records else 0.0
-
-
-def mode_of(job, records):
-    """Verdict for production-fast in one job."""
-    mine = job['A'].get('fa', [])
-    widest, tried, good, sp = sets_of(job, 'fa')
-    narrow = 0 < len(sp) and widest <= MAX_SET
-    slow = [r for r in mine if r['slow']]
-    fast = [r for r in mine if not r['slow']]
-    recall = sum(near(r['sp'] % 4096, sp) for r in slow) / len(slow) if slow else None
-    background = sum(near(r['sp'] % 4096, sp) for r in fast) / len(fast) if fast else None
-    full = [r['ns'] for r in records if r['part'] == 'B' and r['bin'] == 'fa1'
-            and r['scale'] == '1' and r['rep'] == 0]
-    all_slow = bool(full and mine) and (
-        statistics.median(full) > THRESHOLD * statistics.median(r['ns'] for r in mine))
-    detail = 'A %d/%d slow; B %d rerun, %d confirmed; A recall %s, background %s' % (
-        len(slow), len(mine), tried, good,
-        '-' if recall is None else '%.2f' % recall,
-        '-' if background is None else '%.2f' % background)
-    if all_slow:
-        return 'FIXED ADDRESS: slow at every stack offset without randomisation', detail
-    if narrow and good >= 0.5 * tried:
-        if len(slow) < 3:
-            return 'STACK OFFSET in B, too few slow launches in A to compare', detail
-        if recall >= 0.8 and background <= 0.3:
-            return 'STACK OFFSET: B set explains A', detail
-        return 'STACK OFFSET in B only, A not explained', detail
-    if fraction(mine) < 0.015 and good == 0:
-        return 'NOT REPRODUCED', detail
-    if widest > MAX_SET:
-        return 'WIDE: more than %d slow stack offsets in one pass' % MAX_SET, detail
-    if tried and good < 0.5 * tried:
-        return 'NOT ADDRESS-DETERMINED: flagged pads do not repeat', detail
-    if not tried:
-        return 'NOT SEEN without randomisation: not the stack offset', detail
-    return 'INCONCLUSIVE', detail
-
-
-def address_tables(mine):
-    tables = {}
-    for label, key, bucket, buckets in (
-            ('sp mod 4096, 256 B buckets', 'sp', lambda v: v % 4096 // 256, 16),
-            ('binary base bits 12-15', 'exe', lambda v: (v >> 12) & 15, 16),
-            ('heap base bits 12-15', 'heap', lambda v: (v >> 12) & 15, 16),
-            ('mmap base (libc) bits 12-15', 'libc', lambda v: (v >> 12) & 15, 16),
-            ('mmap base (libc) bits 16-19', 'libc', lambda v: (v >> 16) & 15, 16),
-            ('mmap base (libc) bits 20-23', 'libc', lambda v: (v >> 20) & 15, 16),
-            ('libc minus binary, bits 12-15', None, None, 16),
-            ('CPU at the end', 'processor', lambda v: v, 4)):
-        cells = {}
-        for r in mine:
-            if key is None:
-                value = ((r['libc'] - r['exe']) >> 12) & 15
-            else:
-                value = bucket(r[key])
-            s, n = cells.get(value, (0, 0))
-            cells[value] = (s + r['slow'], n + 1)
-        stat, df = chi2(cells)
-        crit = CHI2_CRIT[min((d for d in CHI2_CRIT if d >= df), default=15)]
-        tables[label] = (stat, df, stat > crit, cells)
-    return tables
-
-
-def knockout_verdict(base, here, confirmed_pads):
-    if base < 0.015:
-        return 'no verdict: the mode is not there'
-    if confirmed_pads or here >= base * 2 / 3:
-        return 'keeps the slow mode'
-    if here < base / 3:
-        return 'removes it'
-    return 'weakens it'
-
-
-def knockout_verdicts(job):
-    base = fraction(job['A'].get('fa', []))
-    out = {}
-    for name in KNOCKOUTS:
-        here = fraction(job['A'].get(name, []))
-        good = sets_of(job, name)[2]
-        out[name] = (knockout_verdict(base, here, good), here, good)
-    return out
-
-
-def partner(job, records):
-    """Where the other side of the collision lives, for a confirmed stack set."""
-    sp = sets_of(job, 'fa')[3]
-    moved = sets_of(job, 'ss')[3]
-    lines = []
-    if sp and moved:
-        shifted = sum(near((s + 2048) % 4096, moved, 48) for s in sp) / len(sp)
-        same = sum(near(s, moved, 48) for s in sp) / len(sp)
-        verdict = ('in HeapSlot (magazine or HeapCore)' if shifted >= 0.75 and same < 0.25 else
-                   'not in HeapSlot' if same >= 0.75 and shifted < 0.25 else 'unclear')
-        lines.append('slot shift: %.2f of the set moved by 2048, %.2f stayed: partner %s'
-                     % (shifted, same, verdict))
-    part_c = [r for r in records if r['part'] == 'C']
-    full = [r['ns'] for r in part_c if r['what'] == 'full']
-    if not full:
-        return lines
-    base = min(full)
-    for what, gone, kept in (
-            ('full', 'the slow pads are not slow at full scale', 'slow at full scale'),
-            ('heap', 'partner in the brk heap', 'partner not in the brk heap'),
-            ('mmap', 'depends on address bits above 11', 'blind to page shifts of mmap')):
-        for kind in ('slow', 'fast'):
-            here = [r for r in part_c if r['what'] == what and r['kind'] == kind]
-            if not here:
-                continue
-            count = sum(r['ns'] > THRESHOLD * base for r in here)
-            line = 'part C %-4s at %s pads: %d/%d slow' % (what, kind, count, len(here))
-            if kind == 'slow':
-                share = count / len(here)
-                line += ': ' + (gone if share < 0.25 else kept if share > 0.75 else 'unclear')
-            if what == 'mmap':
-                line += ' (%d mmap bases)' % len({r['libc'] for r in here})
-            lines.append(line)
-    return lines
 
 
 def analyze(args):
-    jobs = []
+    by_class = collections.defaultdict(lambda: ({}, {}, collections.defaultdict(list)))
     for directory in args.dir:
         machine = (pathlib.Path(directory) / 'machine.txt').read_text(encoding='utf-8')
         cls = class_of(re.search(r'cpu_model: (.*)', machine).group(1))
-        records = read_records(directory)
-        jobs.append((pathlib.Path(directory).name, cls, records))
-        sums = collections.defaultdict(set)
-        for r in records:
-            sums[r['scale']].add((r['checksum'], r['ops']))
-        if any(len(v) != 1 for v in sums.values()):
-            sys.exit('%s: the builds did not run the same workload' % directory)
-    pooled = collections.defaultdict(lambda: collections.defaultdict(list))
-    pads = collections.defaultdict(collections.Counter)
-    for name, cls, records in jobs:
-        job = analyze_job(records)
-        verdict, detail = mode_of(job, records)
-        print('== %s (%s)\n  VERDICT: %s\n  %s' % (name, cls, verdict, detail))
-        for code, (flagged, rerun, found) in job['B'].items():
-            print('  B %s (%s): flagged %d, rerun %d, confirmed sp mod 4096 %s' % (
-                code, NAMES[code[:2]], flagged, len(rerun), sorted(found.values())))
-            pads[cls][code[:2]] += len(found)
-        for name2, mine in job['A'].items():
-            pooled[cls][name2].extend(mine)
-            slow = [r for r in mine if r['slow']]
-            median = statistics.median(r['ns'] for r in mine)
-            print('  A %-24s %3d/%-4d slow; median %.2f ns, slow/median %s' % (
-                NAMES[name2], len(slow), len(mine), median,
-                '%.2f' % (statistics.median(r['ns'] for r in slow) / median) if slow else '-'))
-        for name2, (text, here, good) in knockout_verdicts(job).items():
-            print('  knockout %-24s %s (A %.3f, confirmed pads %d)' % (NAMES[name2], text, here, good))
-        for line in partner(job, records):
-            print('  ' + line)
-    for cls, builds in sorted(pooled.items()):
-        fa, pr = fraction(builds.get('fa', [])), fraction(builds.get('pr', []))
-        state = ('NOT REPRODUCED' if fa < 0.015 else
-                 'REPRODUCED' if fa >= 0.03 and fa >= 3 * pr else 'INCONCLUSIVE')
-        print('== class %s pooled: production-fast %.3f, production %.3f: %s' % (cls, fa, pr, state))
-        for name, mine in sorted(builds.items()):
-            print('  %-24s %d/%d, confirmed pads %d%s' % (
-                NAMES[name], sum(r['slow'] for r in mine), len(mine), pads[cls][name],
-                ': ' + knockout_verdict(fa, fraction(mine), pads[cls][name])
-                if name in KNOCKOUTS else ''))
-        if builds.get('fa'):
-            for label, (stat, df, hit, cells) in address_tables(builds['fa']).items():
-                print('  %-32s chi2 %6.1f on %2d df%s  %s' % (
-                    label, stat, df, '  DEPENDS' if hit else '',
-                    ' '.join('%d:%d/%d' % (k, *cells[k]) for k in sorted(cells)) if hit else ''))
+        cells, pads, knock, groups = job_data(read_records(directory))
+        print('== %s (%s)' % (pathlib.Path(directory).name, cls))
+        for text in verdicts(cells, pads)[1] + knock_lines(knock):
+            print('  ' + text)
+        pooled, pooled_pads, values = by_class[cls]
+        add_cells(pooled, cells)
+        for arm, found in pads.items():
+            pooled_pads.setdefault(arm, set()).update(found)
+        for key, group in groups.items():
+            values[key].extend(group)
+    total, total_pads, reproduced = {}, {}, []
+    for cls, (cells, pads, values) in sorted(by_class.items()):
+        state, lines = verdicts(cells, pads)
+        print('== class %s pooled' % cls)
+        for text in lines:
+            print('  ' + text)
+        print('  observed per (part, condition, build): median ns, slow/median, median faults')
+        for key in sorted(values):
+            group = values[key]
+            median = statistics.median(r['ns'] for r in group)
+            slow = [r['ns'] for r in group if r['slow']]
+            print('    %-2s %-3s %-2s %6.2f %s %d' % (
+                key + (median, '%.2f' % (statistics.median(slow) / median) if slow else '-',
+                       statistics.median(r['faults'] for r in group))))
+        if state == 'REPRODUCED':
+            reproduced.append(cls)
+            add_cells(total, cells)
+            for arm, found in pads.items():
+                total_pads.setdefault(arm, set()).update(found)
+    print('== pool of the reproduced classes: %s' % (', '.join(reproduced) or 'none'))
+    if reproduced:
+        for text in verdicts(total, total_pads)[1]:
+            print('  ' + text)
 
 
 # ---------------------------------------------------------------- selftest
 
 def synthetic(kind, seed=1):
-    """Records of one job under a known mechanism."""
+    """raw.jsonl lines of one job under a known behaviour, via the real schedules."""
     rng = random.Random(seed)
-    bad = {1024, 1040, 1056, 1072, 1088, 1104, 1120, 1136, 1152, 1168, 1184, 1200}
+    f_pads, moved = set(range(40, 58)), set(range(140, 158))
 
-    def one(code, part, sp, **extra):
-        if kind == 'stack':
-            moved = 2048 if code == 'ss1' else 0
-            slow = code[:2] in ('fa', 'ss', 'mg') and (sp - moved) % 4096 in bad
-        elif kind == 'random':
-            slow = code[:2] == 'fa' and rng.random() < 0.08
+    def result(text):
+        part, cond, binary, pad, scale, scenario, rep = text.split()
+        arm, pad, rep = binary.rsplit('-', 1)[0], int(pad), int(rep)
+        f_like = arm in ('f', 'fp', 'm') or (kind == 'moved' and arm == 'fs')
+        if cond == 'R':
+            where = ({(x + 128) % PADS for x in f_pads} if arm == 't' else
+                     moved if kind == 'moved' and arm == 'fs' else f_pads)
+            slow = kind != 'none' and (f_like or arm == 't') and pad in where
         else:
-            slow = False
-        record = dict(bin=code, part=part, sp=sp, rc=0, ns=(17.0 if slow else 12.0) + rng.random() * 0.2,
-                      scale='1' if part != 'B' else SWEEP_SCALE, exe=rng.randrange(1 << 20) << 12,
-                      libc=rng.randrange(1 << 20) << 12, heap=rng.randrange(1 << 20) << 12,
-                      processor=rng.randrange(4), checksum=1, ops=1, rep=0, pad=0)
-        record.update(extra)
-        return record
+            off = {'probe': cond in ('P', 'PE', 'ALL'), 'moved': cond == 'E',
+                   'none': True}[kind]
+            slow = f_like and not off and rng.random() < 0.08
+            slow = slow or (arm in ('p', 'fs') and rng.random() < 0.005)
+        judge = {'ns_per_op': (17.0 if slow else 12.0) + rng.random() * 0.2, 'faults': 1,
+                 'scenario': scenario, 'ops': 1, 'checksum': 1}
+        return json.dumps({'part': part, 'cond': cond, 'bin': binary, 'pad': pad,
+                           'scale': scale, 'rep': rep, 'rc': 0, 'rec': judge})
 
-    records = []
-    for code in RATE_BINS + RATE_OTHERS:
-        records += [one(code, 'A', (1 << 40) + 16 * rng.randrange(1 << 12)) for _ in range(300)]
-    for code in SWEEP_BINS:
-        first = [one(code, 'B', (1 << 40) + 65536 - 16 * pad, pad=pad) for pad in range(PADS)]
-        flagged, _ = flagged_pads(first)
-        records += first
-        for rep in (1, 2, 3):
-            records += [one(code, 'B', (1 << 40) + 65536 - 16 * pad, pad=pad, rep=rep)
-                        for pad in flagged]
-    return records
+    def run(lines, into):
+        with open(into / 'raw.jsonl', 'a', encoding='utf-8', newline='\n') as sink:
+            sink.write(''.join(result(x) + '\n' for x in lines))
+
+    def job(into):
+        (into / 'machine.txt').write_text('cpu_model: Test 8573C\n', encoding='utf-8')
+        for build in (schedule_a0, schedule_warm, schedule_a, schedule_sweep):
+            run(build(), into)
+        run(schedule_rerun(read_records(into)), into)
+        run(schedule_knock(read_records(into)), into)
+
+    return job
 
 
 def selftest():
@@ -684,46 +561,49 @@ def selftest():
             sys.exit('selftest failed: ' + what)
 
     check(class_of('AMD EPYC 7763 64-Core Processor') == '7763', 'class')
-    stat, df = chi2({0: (50, 100), 1: (0, 100)})
-    check(df == 1 and stat > CHI2_CRIT[1], 'chi2 dependent')
-    check(chi2({0: (5, 100), 1: (5, 100)})[0] == 0, 'chi2 independent')
-    check(near(0, {4080}) and near(4080, {0}) and not near(0, {64}), 'circular distance')
-    parsed = parse_output('{"ns_per_op":1.5,"user_ms":1,"kernel_ms":0,"faults":2,"checksum":3,"ops":4}\n',
-                          'x\nP632 {"startstack":4096,"processor":1,"exe":1,"heap":2,"libc":3,"libm":4,"anon":5}\n')
-    check(parsed['ns'] == 1.5 and parsed['sp'] == 4096 and 'startstack' not in parsed, 'parse')
-    check(perf_counts('# x\n12;;cycles;1;100\n<not supported>;;foo;0\n') == {'cycles': 12.0}, 'perf parse')
-    expected = {'stack': 'STACK OFFSET: B set explains A',
-                'random': 'NOT ADDRESS-DETERMINED: flagged pads do not repeat',
-                'none': 'NOT REPRODUCED'}
-    for kind, want in expected.items():
-        records = synthetic(kind)
-        job = analyze_job(records)
-        got, detail = mode_of(job, records)
-        check(got == want, '%s: %s (%s)' % (kind, got, detail))
-        if kind == 'stack':
-            verdicts = knockout_verdicts(job)
-            check(verdicts['mg'][0] == 'keeps the slow mode', 'knockout keeps')
-            check(verdicts['np'][0] == 'removes it', 'knockout removes')
-            check(any('partner in HeapSlot' in line for line in partner(job, records)), 'partner')
-            check(address_tables(job['A']['fa'])['sp mod 4096, 256 B buckets'][2], 'sp table')
-            check(not address_tables(job['A']['fa'])['CPU at the end'][2], 'cpu table')
-            slow, fast = slow_and_fast_pads(records, 6, 2)
-            check(len(slow) == 6 and len(fast) == 2 and not set(slow) & set(fast), 'pad choice')
-    with tempfile.TemporaryDirectory() as tmp:
-        root = pathlib.Path(tmp)
-        (root / 'machine.txt').write_text('cpu_model: Test 7763\n', encoding='utf-8')
-        sink = Sink(root, 'raw.jsonl')
-        for record in synthetic('stack'):
-            record.pop('slow', None)
-            sink.add(record)
-        sink.close()
-        analyze(argparse.Namespace(dir=[tmp]))
+    check(fisher_less(0, 240, 17, 240) < 1e-4, 'fisher small')
+    check(0.4 < fisher_less(10, 100, 10, 100) < 0.7, 'fisher equal')
+    check(overlaps({0}, {255}) and not overlaps({0}, {5}), 'pad overlap')
+    a = [x.split() for x in schedule_a()]
+    counts = collections.Counter((x[1], x[2].rsplit('-', 1)[0]) for x in a)
+    check(counts[('S', 'f')] == 2 * ROUNDS and counts[('S', 'fs')] == 2 * ROUNDS
+          and counts[('S', 'p')] == 2 * ROUNDS and counts[('ALL', 'fp')] == ROUNDS, 'round balance')
+    check(factor_state((2, 120), (19, 240), (4, 240)) != 'SWITCHES THE MODE OFF', 'weak off')
+    check(factor_state((0, 360), (52, 720), (10, 360)) == 'SWITCHES THE MODE OFF', 'off')
+    check(factor_state((10, 360), (52, 720), (0, 720)) != 'SWITCHES THE MODE OFF', 'noise floor')
+    orders = collections.Counter(x[2] for x in a if x[1] == 'L')
+    check(len(orders) == LINK_ORDERS and len(set(orders.values())) == 1, 'link order balance')
+    check(len(schedule_sweep()) == len(SWEEP_BINS) * PADS, 'sweep size')
+    check(schedule_knock([]) == [] and schedule_rerun([]) == [], 'empty knockouts')
+    want = {
+        'probe': ('REPRODUCED', ('environment block of stage 1', 'no effect'),
+                  ('python launcher', 'no effect'), ('probe code in the judge', 'OFF'),
+                  ('the whole stage 1 set-up', 'OFF'), ('fs REMOVES', 'REMOVES')),
+        'moved': ('REPRODUCED', ('environment block of stage 1', 'OFF'),
+                  ('python launcher', 'no effect'), ('probe code in the judge', 'no effect'),
+                  ('MOVES it', 'MOVES')),
+        'none': ('NOT REPRODUCED', ('no factor or fs verdict', 'without')),
+    }
+    for kind, expected in want.items():
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            synthetic(kind)(root)
+            cells, pads, knock, _ = job_data(read_records(root))
+            state, lines = verdicts(cells, pads)
+            check(state == expected[0], '%s: %s %s' % (kind, state, lines))
+            for start, word in expected[1:]:
+                found = [x for x in lines if x.startswith(start) or start in x]
+                check(found and word in found[0], '%s: %s -> %s' % (kind, start, found))
+            if kind == 'probe':
+                text = '\n'.join(knock_lines(knock))
+                check(pads['f'] == set(range(40, 58)) and not pads['fs'], 'confirmed pads')
+                check(knock_state(*knock['n']).startswith('not'), 'knockout removes')
+                check(knock_state(*knock['m']).startswith('slow'), 'knockout keeps')
+                check('in HeapSlot' in text and 'not in HeapSlot' not in text, 'partner')
+                analyze(argparse.Namespace(dir=[tmp]))
+            if kind == 'none':
+                check(knock == {} and 'not run' in knock_lines(knock)[0], 'no knockouts')
     print('selftest ok')
-
-
-def digest(args):
-    for path in sorted(pathlib.Path(args.bins).iterdir()):
-        print(path.name, hashlib.sha256(path.read_bytes()).hexdigest())
 
 
 def main():
@@ -733,20 +613,21 @@ def main():
     p = sub.add_parser('repro')
     p.add_argument('--p627', default='docs/perf/p627/results')
     p.add_argument('--p630', default='docs/perf/p630')
-    for name in ('rate', 'sweep', 'shift', 'perf', 'hashes'):
-        p = sub.add_parser(name)
-        p.add_argument('--bins', required=True)
-        p.add_argument('--out', default='.')
-        if name == 'rate':
-            p.add_argument('--rounds', type=int, default=ROUNDS)
+    p = sub.add_parser('schedule')
+    p.add_argument('part', choices=('a0', 'warm', 'a', 'sweep', 'rerun', 'knock'))
+    p.add_argument('--out', default='.')
+    p = sub.add_parser('one')
+    p.add_argument('env', choices=('p631', 'probe'))
+    p.add_argument('binary')
+    p.add_argument('scenario')
+    p.add_argument('scale')
     p = sub.add_parser('analyze')
     p.add_argument('--dir', action='append', required=True, help='one job directory; repeatable')
     args = parser.parse_args()
     if args.selftest:
         selftest()
     elif args.command:
-        {'repro': repro, 'rate': rate, 'sweep': sweep, 'shift': shift, 'perf': perf,
-         'hashes': digest, 'analyze': analyze}[args.command](args)
+        {'repro': repro, 'schedule': schedule, 'one': one, 'analyze': analyze}[args.command](args)
     else:
         parser.error('a command or --selftest is required')
 

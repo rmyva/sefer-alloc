@@ -579,6 +579,8 @@ p632-no-group-links = ["sefer-alloc-core?/p632-no-group-links"]
 p632-no-prefetchw = ["sefer-alloc-core?/p632-no-prefetchw"]
 p632-mag16 = ["free-lane-own-bank", "sefer-alloc-core?/small-lane-batch", "sefer-registry?/p632-issue-prefetch"]
 p632-slot-shift = ["sefer-registry?/p632-slot-shift"]
+# P631 lever-s: no grouped links for a contiguous flush run.
+lever-s = ["small-lane-batch", "sefer-alloc-core?/lever-s"]
 
 # Owner, 2026-12-22: speedups that cost memory do not go into `production`; this
 # one switch turns them all on. Each one also stays a feature of its own.

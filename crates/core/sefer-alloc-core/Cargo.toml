@@ -54,6 +54,7 @@ small-lane-batch = ["alloc-core"]
 # P632 temporary measurement knockouts.
 p632-no-group-links = []
 p632-no-prefetchw = []
+lever-s = []
 # Task #427 (P481) leaf feature: mirrors the root manifest's
 # `large-dense-levers` (forwarded weakly via
 # `sefer-alloc-core?/large-dense-levers`). Gates the two default-off
