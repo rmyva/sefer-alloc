@@ -104,6 +104,18 @@ impl AllocCore {
         self.table.memo()
     }
 
+    /// Measurement-only: the bank's root for a segment key.
+    #[cfg(all(
+        feature = "alloc-global",
+        feature = "fastbin",
+        not(feature = "hardened")
+    ))]
+    #[doc(hidden)]
+    #[inline(always)]
+    pub fn own_bank_root(&self, key: usize) -> Option<*mut u8> {
+        self.table.own_bank_root(key)
+    }
+
     /// Measurement-only: this heap's owner token.
     #[cfg(all(
         feature = "alloc-global",

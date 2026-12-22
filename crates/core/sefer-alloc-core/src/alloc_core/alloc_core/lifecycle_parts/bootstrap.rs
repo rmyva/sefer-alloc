@@ -248,7 +248,13 @@ pub(crate) fn primordial() -> Option<Primordial> {
         let entry =
             super::super::node::Node::offset(bank, slot * core::mem::size_of::<(usize, *mut u8)>())
                 as *mut (usize, *mut u8);
+        #[cfg(not(feature = "own-bank-compact"))]
         super::super::node::Node::write_struct::<(usize, *mut u8)>(entry, (!base.addr(), base));
+        #[cfg(feature = "own-bank-compact")]
+        super::super::node::Node::write_struct::<*mut u8>(
+            (entry as *mut *mut u8).wrapping_sub(slot),
+            base.wrapping_add((1 << segment_table::SEGMENT_SHIFT) - 1),
+        );
     }
 
     // 4c. Task #135 (Part 1): initialise the free-list index-stack (recycled

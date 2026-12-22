@@ -102,23 +102,73 @@ impl SegmentTable {
     /// Address of bank slot `i`: the bank follows the hash table in the primordial
     /// segment (`OWN_BANK_FOOTPRINT` bytes, zero until filled).
     #[inline(always)]
-    fn bank_slot_ptr(&self, i: usize) -> *mut (usize, *mut u8) {
+    fn bank_slot_ptr(&self, i: usize) -> *mut u8 {
         crate::alloc_core::node::Node::offset(
             self.hash_slots as *mut u8,
-            super::HASH_FOOTPRINT + i * core::mem::size_of::<(usize, *mut u8)>(),
-        ) as *mut (usize, *mut u8)
+            super::HASH_FOOTPRINT + i * (super::OWN_BANK_FOOTPRINT / super::OWN_BANK_SIZE),
+        )
+    }
+
+    /// The bank's root for `key`, or `None`; one compare.
+    #[cfg(not(feature = "own-bank-compact"))]
+    #[inline(always)]
+    pub fn own_bank_root(&self, key: usize) -> Option<*mut u8> {
+        let slot = self.bank_slot_ptr(Self::bank_index_of(key)) as *mut (usize, *mut u8);
+        let stored = crate::alloc_core::node::Node::read_struct::<usize>(slot as *mut usize);
+        if stored != !key {
+            return None;
+        }
+        let (_, root) = crate::alloc_core::node::Node::read_struct::<(usize, *mut u8)>(slot);
+        Some(root)
+    }
+
+    /// The bank's root for `key`, or `None`; a slot holds the segment's last byte
+    /// address, so zero memory matches no key.
+    #[cfg(feature = "own-bank-compact")]
+    #[inline(always)]
+    pub fn own_bank_root(&self, key: usize) -> Option<*mut u8> {
+        const TAG: usize = (1 << SEGMENT_SHIFT) - 1;
+        let last = crate::alloc_core::node::Node::read_struct::<*mut u8>(
+            self.bank_slot_ptr(Self::bank_index_of(key)) as *mut *mut u8,
+        );
+        if last.addr() != key | TAG {
+            return None;
+        }
+        Some(last.wrapping_sub(TAG))
+    }
+
+    /// Store `root` (null empties the slot).
+    #[inline(always)]
+    fn bank_store(&mut self, i: usize, root: *mut u8) {
+        let slot = self.bank_slot_ptr(i);
+        #[cfg(not(feature = "own-bank-compact"))]
+        {
+            let key = if root.is_null() { 0 } else { !root.addr() };
+            crate::alloc_core::node::Node::write_struct::<(usize, *mut u8)>(
+                slot as *mut (usize, *mut u8),
+                (key, root),
+            );
+        }
+        #[cfg(feature = "own-bank-compact")]
+        {
+            let last = if root.is_null() {
+                root
+            } else {
+                root.wrapping_add((1 << SEGMENT_SHIFT) - 1)
+            };
+            crate::alloc_core::node::Node::write_struct::<*mut u8>(slot as *mut *mut u8, last);
+        }
     }
 
     /// Exact-base lookup in the bank. A slot stores `(!key, root)`, so the zero
     /// memory of an unfilled slot matches no key, null included.
     #[inline(always)]
     pub(super) fn bank_find(&self, key: usize) -> Option<*mut u8> {
-        let (stored, root) = crate::alloc_core::node::Node::read_struct::<(usize, *mut u8)>(
-            self.bank_slot_ptr(Self::bank_index_of(key)),
-        );
+        let found = self.own_bank_root(key);
         // Task #362 (bench-internals only): bank_find calls/hits, no-op
         // unless the per-thread bench diagnostic is active. Read-only.
-        let hit = stored == !key && root.addr() == key;
+        #[cfg(feature = "bench-internals")]
+        let hit = found.is_some();
         #[cfg(feature = "bench-internals")]
         crate::support::counters_impl::lookup_diag::bump_bank_call(hit);
         // Task #362: FLUSH-specific mirror (bank probe calls/hits inside the
@@ -126,11 +176,7 @@ impl SegmentTable {
         // the diagnostic is active). Read-only.
         #[cfg(feature = "bench-internals")]
         crate::support::counters_impl::flush_lookup_diag::record_bank_call(hit);
-        if hit {
-            Some(root)
-        } else {
-            None
-        }
+        found
     }
 
     /// P496 (task #436): PURE read-only exact-base bank probe. Identical
@@ -146,32 +192,22 @@ impl SegmentTable {
     ))]
     #[inline(always)]
     pub fn bank_exact_read(&self, key: usize) -> bool {
-        let (stored, root) = crate::alloc_core::node::Node::read_struct::<(usize, *mut u8)>(
-            self.bank_slot_ptr(Self::bank_index_of(key)),
-        );
-        stored == !key && root.addr() == key
+        self.own_bank_root(key).is_some()
     }
 
     /// Record a won exact-base probe (`root.addr() == key`) in the bank.
     #[inline(always)]
     pub(super) fn bank_fill(&mut self, key: usize, root: *mut u8) {
-        crate::alloc_core::node::Node::write_struct::<(usize, *mut u8)>(
-            self.bank_slot_ptr(Self::bank_index_of(key)),
-            (!key, root),
-        );
+        debug_assert_eq!(root.addr(), key);
+        self.bank_store(Self::bank_index_of(key), root);
     }
 
     /// Evict the bank entry holding this canonical root (in lockstep with
     /// `hash_remove` and `own_cache_clear`).
     #[inline]
     pub(super) fn bank_clear(&mut self, base: *mut u8) {
-        let slot = self.bank_slot_ptr(Self::bank_index_of(base.addr()));
-        let (_, root) = crate::alloc_core::node::Node::read_struct::<(usize, *mut u8)>(slot);
-        if root == base {
-            crate::alloc_core::node::Node::write_struct::<(usize, *mut u8)>(
-                slot,
-                (0, core::ptr::null_mut()),
-            );
+        if self.own_bank_root(base.addr()).is_some() {
+            self.bank_store(Self::bank_index_of(base.addr()), core::ptr::null_mut());
         }
     }
 

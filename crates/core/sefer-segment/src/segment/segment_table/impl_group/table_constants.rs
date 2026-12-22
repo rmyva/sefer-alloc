@@ -106,10 +106,14 @@ pub(crate) const OWN_CACHE_SIZE: usize = 32;
 /// heap and its zero pages are touched only as segments are looked up. A heap of a few hundred segments (the G1 `growmix` and
 /// `wild` scenarios) misses the 32-entry cache on most own frees; a bank hit ends such a free in the lane instead of the full
 /// routing chain. Must stay a power of two (indexed by masking).
+#[cfg(not(feature = "own-bank-compact"))]
 pub const OWN_BANK_SIZE: usize = 512;
+/// Measurement-only: one tagged root per slot, same footprint.
+#[cfg(feature = "own-bank-compact")]
+pub const OWN_BANK_SIZE: usize = 1024;
 
 /// Footprint of the bank in the primordial segment: `OWN_BANK_SIZE` pairs of `(usize, *mut u8)`, all zero until filled.
-pub const OWN_BANK_FOOTPRINT: usize = OWN_BANK_SIZE * size_of::<(usize, *mut u8)>();
+pub const OWN_BANK_FOOTPRINT: usize = 8192;
 
 /// Bit-shift of the segment size (log₂(SEGMENT = 4 MiB) = 22). Used by the
 /// hash function to convert a segment base into a table index. Exposed as

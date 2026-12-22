@@ -44,6 +44,7 @@ carve-first = ["alloc-decommit", "fastbin"]
 # `hardened`, debug assertions, Miri, Kani) the feature is accepted and the
 # original full StateByte layout is selected; it is not a build error.
 compact-segment-prefix = ["alloc-core", "sefer-segment/compact-segment-prefix"]
+own-bank-compact = ["alloc-core", "sefer-segment/own-bank-compact"]
 # Task #427 (P481) leaf feature: mirrors the root manifest's
 # `large-dense-levers` (forwarded weakly via
 # `sefer-alloc-core?/large-dense-levers`). Gates the two default-off
