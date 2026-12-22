@@ -12,6 +12,10 @@
 // `nomem` with a pointer operand: a hint reads and writes nothing through it.
 #[allow(clippy::pointers_in_nomem_asm_block)]
 pub fn prefetch_for_write(p: *mut u8) {
+    // P632 knockout.
+    if cfg!(feature = "p632-no-prefetchw") {
+        return;
+    }
     #[cfg(all(target_arch = "x86_64", not(any(miri, kani))))]
     // SAFETY: a prefetch hint does not fault for any address and reads or
     // changes no memory, register or flag.

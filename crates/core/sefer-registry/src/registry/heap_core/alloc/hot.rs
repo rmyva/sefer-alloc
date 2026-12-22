@@ -249,7 +249,10 @@ impl HeapCore {
                         }
                         // R6-T13: mask is an identity under the `count <= TCACHE_CAP` invariant; skips the bounds check without asm proof.
                         let issued = self.tcache.classes[c].slots[new_cnt & (TCACHE_CAP - 1)];
-                        #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+                        #[cfg(any(
+                            all(feature = "small-lane-batch", not(feature = "hardened")),
+                            feature = "p632-issue-prefetch"
+                        ))]
                         self.prefetch_next_issue(c, new_cnt);
                         // R13-3 (task #273): clear this slot's virgin bit on
                         // EVERY pop through the plain `alloc` fast path, not
@@ -413,7 +416,10 @@ impl HeapCore {
             }
             // R6-T13: mask is an identity under the `count <= TCACHE_CAP` invariant; skips the bounds check without asm proof.
             let issued = self.tcache.classes[c].slots[new_cnt & (TCACHE_CAP - 1)];
-            #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+            #[cfg(any(
+                all(feature = "small-lane-batch", not(feature = "hardened")),
+                feature = "p632-issue-prefetch"
+            ))]
             self.prefetch_next_issue(c, new_cnt);
             // Read the slot's virgin bit BEFORE clearing it (this pop is the
             // block's last moment inside allocator bookkeeping — the mask

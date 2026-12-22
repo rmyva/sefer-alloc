@@ -11,5 +11,8 @@ mod carve_first;
 #[cfg(feature = "carve-first")]
 pub(crate) mod carve_cond_predictor;
 mod hot;
-#[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+#[cfg(any(
+    all(feature = "small-lane-batch", not(feature = "hardened")),
+    feature = "p632-issue-prefetch"
+))]
 mod issue_prefetch;

@@ -14,6 +14,10 @@ impl HeapCore {
     /// hint tolerates.
     #[inline(always)]
     pub(super) fn prefetch_next_issue(&self, c: usize, new_cnt: usize) {
+        // P632 knockout.
+        if cfg!(feature = "p632-no-issue-prefetch") {
+            return;
+        }
         let size = SIZE_CLASS_TABLE[c];
         let next = self.tcache.classes[c].slots[new_cnt.wrapping_sub(1) & (TCACHE_CAP - 1)];
         prefetch_for_write(next);

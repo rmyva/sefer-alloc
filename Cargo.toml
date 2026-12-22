@@ -572,6 +572,14 @@ free-lane-own-bank = ["alloc-global", "fastbin", "sefer-segment?/free-lane-own-b
 small-lane-batch = ["free-lane-own-bank", "sefer-alloc-core?/small-lane-batch", "sefer-registry?/small-lane-batch"]
 production = ["alloc-global", "alloc-xthread", "alloc-decommit", "fastbin", "alloc-segment-directory", "primordial-lazy-commit", "large-cache-adaptive", "small-pool-adaptive", "compact-segment-prefix"]
 
+# P632 temporary measurement features, default off (throwaway branch).
+p632-probe = []
+p632-no-issue-prefetch = ["sefer-registry?/p632-no-issue-prefetch"]
+p632-no-group-links = ["sefer-alloc-core?/p632-no-group-links"]
+p632-no-prefetchw = ["sefer-alloc-core?/p632-no-prefetchw"]
+p632-mag16 = ["free-lane-own-bank", "sefer-alloc-core?/small-lane-batch", "sefer-registry?/p632-issue-prefetch"]
+p632-slot-shift = ["sefer-registry?/p632-slot-shift"]
+
 # Owner, 2026-12-22: speedups that cost memory do not go into `production`; this
 # one switch turns them all on. Each one also stays a feature of its own.
 production-fast = ["production", "small-lane-batch"]

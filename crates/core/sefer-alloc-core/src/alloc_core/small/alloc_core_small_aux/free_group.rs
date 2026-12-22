@@ -80,6 +80,10 @@ impl FreeGroup {
         block_size: usize,
         old_head: u32,
     ) {
+        // P632 knockout.
+        if cfg!(feature = "p632-no-group-links") {
+            return;
+        }
         let cap = max_words(block_size) + 1;
         let off = |i: usize| run[i].addr().wrapping_sub(base.addr()) as u32;
         let mut hi = run.len();

@@ -206,9 +206,16 @@
 #[cfg(feature = "alloc-global")]
 #[path = "g1_wild_judge/enabled.rs"]
 mod enabled;
+#[cfg(all(feature = "alloc-global", feature = "p632-probe"))]
+#[path = "g1_wild_judge/p632_probe.rs"]
+mod p632_probe;
 #[cfg(feature = "alloc-global")]
 fn main() {
+    #[cfg(feature = "p632-probe")]
+    p632_probe::heap_pad();
     enabled::run_main();
+    #[cfg(feature = "p632-probe")]
+    p632_probe::dump();
 }
 
 // Safe fallback: without `alloc-global` there is no judge; fail closed

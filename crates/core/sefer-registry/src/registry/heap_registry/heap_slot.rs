@@ -230,6 +230,9 @@ pub struct HeapSlot {
     /// Registry::dbg_slot_preset_generation` accessor, whose `# Safety` carries
     /// the no-concurrent-claim precondition that makes the direct write sound.
     pub(crate) generation: AtomicU64,
+    /// P632 measurement only: moves `heap` by half a page.
+    #[cfg(feature = "p632-slot-shift")]
+    pub(crate) _p632_pad: [u8; 2048],
     /// The heap value, lazily materialised by `claim` on the slot's first
     /// `EMPTY → INITIALIZING` transition and reused on later reclaims. Wrapped in
     /// `UnsafeCell` so `claim` can return `&mut HeapCore` through a shared
