@@ -97,6 +97,10 @@ impl AllocCore {
         if set.idle_pages <= set.purge_floor || idle <= base + held {
             return;
         }
+        // Probe (never merged): nothing is returned at a free.
+        if !closed {
+            return;
+        }
         if self.region.config.get().uses_share() && !closed {
             let want = (idle - base).min(set.peak);
             if want > set.grant {
