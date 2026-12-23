@@ -20,8 +20,8 @@ import time
 import lines
 
 MIN_SPIN_SAMPLES = 1000
-LAUNCHES = 5
-SCENARIOS = ("growmix", "wild", "regrow", "grow64")
+LAUNCHES = 40
+SCENARIOS = ("wild",)
 KERNEL_BASE = 0xFFFF_0000_0000_0000
 SPIN = "import time\nt = time.monotonic()\nwhile time.monotonic() - t < 5:\n    pass\n"
 FAULTS = ("for _ in range(20):\n    b = bytearray(16 << 20)\n"

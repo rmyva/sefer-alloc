@@ -107,9 +107,9 @@ jobs:
           CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
         run: |
           set -euo pipefail
-          for f in production production-fast; do
-            CARGO_TARGET_DIR="target/p644-$f" cargo build --release --example g1_wild_judge --features "$f"
-          done
+          # arm "prod" is production-fast, arm "fast" adds deep-magazine
+          CARGO_TARGET_DIR=target/p644-production cargo build --release --example g1_wild_judge --features "production-fast"
+          CARGO_TARGET_DIR=target/p644-production-fast cargo build --release --example g1_wild_judge --features "production-fast deep-magazine"
       - name: Sampled profile
         if: steps.check.outputs.samples_ok == 'true'
         run: >
