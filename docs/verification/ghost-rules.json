@@ -885,6 +885,31 @@
       "decision": "rules + integration-test pinning of the positional counter matrix; measurement-only (P395 §5.1), no performance acceptance claimed",
       "phase": "P371",
       "reason": "Task #371 instruments the P395 §5.1 small slow-path decision points with bench-internals-only Relaxed event counters; Relaxed because the counters publish nothing and never gate allocator behavior."
+    },
+    {
+      "id": "P637",
+      "name": "peak-retention process budget (shares of retained memory)",
+      "prod": [
+        "crates/core/sefer-policy/src/policy/large_thp_runtime/state/peak_retention_budget.rs",
+        "crates/core/sefer-alloc-core/src/alloc_core/large/large_cache_adaptive.rs",
+        "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/peak_pool.rs"
+      ],
+      "invariants": [
+        "I1 cached memory held above the production limits is covered by a share; the charged total never exceeds the budget (whole steps through the P25 ledger)",
+        "I2 a share is returned only after the memory it covers has been released to the OS",
+        "I3 a trimmed, dropped or exited heap holds no share"
+      ],
+      "class": "none",
+      "atomics": "none of its own: the shares are plain owner-only fields and the ledger's sites belong to P25",
+      "loom": [
+        "tests/loom_thp_ledger.rs"
+      ],
+      "pins": [],
+      "registry": [],
+      "real_under_loom": "the ledger only: the budget is a second static of the P25 type, whose actual source tests/loom_thp_ledger.rs checks; the shares themselves are owner-only plain fields",
+      "decision": "rules + integration tests",
+      "phase": "P637",
+      "reason": "R3 orders every release before the share return in the three places that do both; behaviour is covered by tests/peak_retention.rs"
     }
   ],
   "scopes": [
@@ -10655,6 +10680,81 @@
         "tests/p621_s0b_refill_coverage.rs"
       ],
       "fixtures": "tests/ghost_lint_fixtures/p621_predictor_reset"
+    },
+    {
+      "id": "peak-share/large-release-before-return",
+      "kind": "R3",
+      "protocol": "P637",
+      "file": "crates/core/sefer-alloc-core/src/alloc_core/large/large_cache_adaptive.rs",
+      "fn": "AllocCore::return_peak_large_step",
+      "before": {
+        "name": "evict_one_at"
+      },
+      "after": {
+        "name": "trim_peak_large_share"
+      },
+      "nested_before": true,
+      "terms": [
+        "release",
+        "share",
+        "evict_one_at",
+        "before"
+      ],
+      "reason": "I2: a decay step releases the charged spans before it returns their share",
+      "tests": [
+        "tests/peak_retention.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p637_large_release_before_return"
+    },
+    {
+      "id": "peak-share/pool-release-before-return",
+      "kind": "R3",
+      "protocol": "P637",
+      "file": "crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_aux/peak_pool.rs",
+      "fn": "AllocCore::return_peak_pool_step",
+      "before": {
+        "name": "release_pool_tail"
+      },
+      "after": {
+        "name": "trim_peak_pool_share"
+      },
+      "nested_before": true,
+      "terms": [
+        "release",
+        "share",
+        "release_pool_tail",
+        "before"
+      ],
+      "reason": "I2: a decay step releases the pooled segments before it returns their share",
+      "tests": [
+        "tests/peak_retention.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p637_pool_release_before_return"
+    },
+    {
+      "id": "peak-share/drop-release-before-return",
+      "kind": "R3",
+      "protocol": "P637",
+      "file": "crates/core/sefer-alloc-core/src/alloc_core/alloc_core/lifecycle_parts/lifecycle.rs",
+      "fn": "AllocCore::drop",
+      "before": {
+        "name": "release_large_mapping"
+      },
+      "after": {
+        "name": "give_back"
+      },
+      "nested_before": true,
+      "terms": [
+        "release",
+        "share",
+        "give_back",
+        "before"
+      ],
+      "reason": "I2: teardown returns the shares only after the segment walk released every mapping",
+      "tests": [
+        "tests/peak_retention.rs"
+      ],
+      "fixtures": "tests/ghost_lint_fixtures/p637_drop_release_before_return"
     }
   ],
   "test_fn": "^dbg_|_for_tests?$|^count_for_test$|^mixed_count$",

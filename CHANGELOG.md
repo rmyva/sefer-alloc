@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### perf(opt-in): `peak-retention`, bounded retention up to the recent peak, task #578 (2026-12-22)
+
+- [perf(opt-in)] New Cargo feature `peak-retention`, off by default, part of `production-fast` and not of `production`. A heap keeps freed small segments (up to 256 instead of 64) and Large spans (up to its recent peak of live Large bytes) above the `production` limits on a share of one process-wide 768 MiB budget, taken in 32 MiB steps and returned after the memory is released: by the decay (up to 128 MiB per interval from each half), trim, thread exit, drop and an OS refusal. An explicit `budget_bytes` or small-pool knob, a headroom below the default, or `CachedPayloadDecommit::Release` switches it off. `production-fast` can therefore retain up to 768 MiB more per process. The `g1_wild_judge` example gains a `sefer_default` arm. No speedup is claimed: the shipped code was not measured (`docs/perf/P637_PEAK_RETENTION_DESIGN.md`).
+
 ### perf(opt-in): `small-lane-batch` does less work per flush and per issue, task #578 (2026-12-22)
 
 - [perf(opt-in)] Under `small-lane-batch` (part of `production-fast`), a magazine flush leaves ordinary free-list links on a run of adjacent blocks, ascending or descending, instead of grouping it; other runs of 4 or more same-segment blocks are grouped as before. This amends the task #572 entry below. Only the first and last block of the run are compared, so a permuted run with the same endpoint distance is left ungrouped too. No new feature or public API; `production` is unchanged. The evidence comes from throwaway prototype builds (P631 stage 1 and P632); the shipped code was not measured and no speedup is claimed for it.
