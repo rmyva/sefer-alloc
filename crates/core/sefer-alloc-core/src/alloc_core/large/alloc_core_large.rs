@@ -120,6 +120,25 @@ fn large_payload_offset(align: usize) -> usize {
 
 pub use sefer_segment::large_payload_address_matches;
 
+/// A fresh Large span in whole segments; on 64 KiB pages under the probe.
+#[cfg(all(
+    not(feature = "numa-aware"),
+    not(feature = "large-reserved-capacity"),
+    not(any(
+        feature = "exact-span-large",
+        all(windows, feature = "windows-large-spans")
+    ))
+))]
+fn reserve_large(usable: usize) -> Option<Segment> {
+    #[cfg(feature = "windows-large-64k-probe")]
+    {
+        let len = usable.checked_next_multiple_of(SEGMENT)?;
+        Segment::reserve_64k_pages(len)
+    }
+    #[cfg(not(feature = "windows-large-64k-probe"))]
+    Segment::reserve(usable)
+}
+
 impl AllocCore {
     /// Pure address equality shared by owner metadata and foreign descriptors.
     /// No pointer is dereferenced; overflowing geometry cannot match.
@@ -749,7 +768,7 @@ impl AllocCore {
             let mut seg = if align >= SEGMENT {
                 None
             } else {
-                Segment::reserve(usable)
+                reserve_large(usable)
             };
             #[cfg(all(
                 not(feature = "large-reserved-capacity"),
@@ -781,7 +800,7 @@ impl AllocCore {
                     ))
                 ))]
                 {
-                    seg = Segment::reserve(usable);
+                    seg = reserve_large(usable);
                 }
                 #[cfg(all(
                     not(feature = "large-reserved-capacity"),

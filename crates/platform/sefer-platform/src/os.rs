@@ -275,7 +275,14 @@ impl Segment {
     #[must_use]
     #[cfg(feature = "windows-64k-pages")]
     pub fn reserve_small_64k_pages() -> Option<Self> {
-        match vmem::try_reserve_aligned_prefer_64k_pages(SEGMENT, SEGMENT) {
+        Self::reserve_64k_pages(SEGMENT)
+    }
+
+    /// Probe (task #595): a Large span of `len` bytes (whole segments), as above.
+    #[must_use]
+    #[cfg(feature = "windows-64k-pages")]
+    pub fn reserve_64k_pages(len: usize) -> Option<Self> {
+        match vmem::try_reserve_aligned_prefer_64k_pages(len, SEGMENT) {
             Ok(reservation) => {
                 SEGMENTS_RESERVED_TOTAL.fetch_add(1, Ordering::Relaxed);
                 Some(Segment(reservation))
