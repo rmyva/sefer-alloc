@@ -219,7 +219,7 @@ impl HeapCore {
                         #[allow(unused_variables)]
                         let (new_cnt, next) = self.tcache.drop_top(c);
                         #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
-                        self.prefetch_next_issue(next);
+                        self.prefetch_next_issue(c, next);
                         // R13-3 (task #273): clear this slot's virgin bit on
                         // EVERY pop through the plain `alloc` fast path, not
                         // just the `alloc_zeroed`-aware pop below. Maintains
@@ -383,7 +383,7 @@ impl HeapCore {
             #[allow(unused_variables)]
             let (new_cnt, next) = self.tcache.drop_top(c);
             #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
-            self.prefetch_next_issue(next);
+            self.prefetch_next_issue(c, next);
             // Read the slot's virgin bit BEFORE clearing it (this pop is the
             // block's last moment inside allocator bookkeeping — the mask
             // invariant "bits >= count are 0" must hold the instant `count`

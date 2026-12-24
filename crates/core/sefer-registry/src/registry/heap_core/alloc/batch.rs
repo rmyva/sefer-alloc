@@ -304,7 +304,7 @@ impl HeapCore {
         #[allow(unused_variables)]
         let (_, next) = self.tcache.drop_top(c);
         #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
-        self.prefetch_next_issue(next);
+        self.prefetch_next_issue(c, next);
         let base = os::segment_base_of_ptr(issued);
         let off = (issued as usize - base as usize) as u32;
         debug_assert_eq!(
