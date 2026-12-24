@@ -1,7 +1,7 @@
 # P674 — preregistration: fewer dependent loads on the way to a small block
 
 Written before the first dispatch (task #590). It follows from P670: one more dependent
-load per call made `wild` 3.8 % slower on Windows (`head/base` 1.0376 [1.0239; 1.0515],
+load per call made `wild` 3.2 % slower on Windows (`head/base` 1.0317 [1.0182; 1.0454],
 6 hosts), so the three changes that remove loads are built as one experiment.
 
 **Change** (`head`, branch `exp-p674-loads`).
@@ -29,3 +29,6 @@ most two runs per system. Entry point: direct `GlobalAlloc` calls on a static `S
 
 After a GO the full test suite runs on both systems and the change is written for
 `production-fast` only, unless a separate series shows a gain for `production`.
+
+Correction, 2026-12-24, after the dispatch and before any result was read: the first text
+quoted one machine's P670 interval as the pooled one. The rules are unchanged.
