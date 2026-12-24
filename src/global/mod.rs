@@ -24,6 +24,7 @@ mod alloc_stats;
 #[doc(hidden)]
 pub mod exact_object;
 pub(crate) use sefer_registry::fallback;
+mod heap_slot;
 mod maintenance_service;
 mod maintenance_start_error;
 mod process_exit;

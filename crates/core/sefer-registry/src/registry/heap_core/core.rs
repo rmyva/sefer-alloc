@@ -277,10 +277,8 @@ const _: () = assert!(size_of::<HeapCore>() <= 9472 + DENSE_GATE_BYTES);
 #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
 const _: () = assert!(
     size_of::<HeapCore>()
-        <= 9472
-            + DENSE_GATE_BYTES
-            + crate::alloc_core::size_classes::SMALL_CLASS_COUNT
-                * (size_of::<crate::registry::heap_core::state::tcache::PerClass>() - 136)
+        <= 9472 + DENSE_GATE_BYTES + size_of::<crate::registry::heap_core::state::tcache::Tcache>()
+            - crate::alloc_core::size_classes::SMALL_CLASS_COUNT * 136
 );
 
 /// Field offsets, then the size, for `tests/large_region_layout_pin.rs`.
