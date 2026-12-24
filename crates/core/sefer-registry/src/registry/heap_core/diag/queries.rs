@@ -324,6 +324,19 @@ impl HeapCore {
         self.tcache.counts[c] as u16
     }
 
+    /// TEST-ONLY (P682): whether class `c`'s magazine head is its top block
+    /// (null when the magazine is empty). Read-only.
+    #[doc(hidden)]
+    #[cfg(all(
+        feature = "fastbin",
+        feature = "internals",
+        feature = "bench-internals"
+    ))]
+    #[must_use]
+    pub fn dbg_tcache_head_in_step(&self, c: usize) -> bool {
+        self.tcache.head_in_step(c)
+    }
+
     /// TEST-ONLY (R26-5, task #414): `true` iff `ptr` is currently sitting in
     /// one of this heap's magazine slots for class `c` — i.e.
     /// `self.tcache.classes[c].slots[i] == ptr` for some
