@@ -72,6 +72,19 @@ use core::cell::Cell;
 use sefer_registry::registry::heap_registry::HeapLease;
 use sefer_registry::registry::{bootstrap, HeapCore, HeapRegistry};
 
+/// P670 experiment: one more load whose address depends on the heap pointer and
+/// whose result the pointer depends on.
+#[inline(always)]
+fn one_more_load(p: *mut HeapCore) -> *mut HeapCore {
+    static ZERO: [usize; 2] = [0; 2];
+    // Bit 63 of a user address is 0, so this reads `ZERO[0]`.
+    let at = p.addr() >> 63;
+    // SAFETY: `at` is 0 or 1, both inside `ZERO`.
+    #[allow(unsafe_code)]
+    let zero = unsafe { ZERO.as_ptr().add(at).read_volatile() };
+    p.map_addr(|a| a + zero)
+}
+
 /// Sentinel value stamped into [`LOCAL`] by [`mark_local_torn`] the instant
 /// this thread's [`LeaseReleaseGuard`] starts tearing down (before the slot is
 /// released). It is a "poison" marker, not a heap pointer: it is NEVER
@@ -321,7 +334,7 @@ pub enum CurrentHeap {
 #[cfg_attr(feature = "alloc-decommit", allow(dead_code))]
 #[inline(always)]
 pub fn current_for_alloc() -> CurrentHeap {
-    match LOCAL.try_with(|c| c.get()) {
+    match LOCAL.try_with(|c| one_more_load(c.get())) {
         // Э2 (task #145) — TWO SENTINELS, ONE BRANCH on the process's hottest
         // path. `null = 0` and `TORN = 1` are the two lowest addresses; every
         // real `*mut HeapCore` lies above them, so one unsigned compare
@@ -385,7 +398,7 @@ pub(crate) enum CurrentHeapForDealloc {
 #[cfg(feature = "alloc-xthread")]
 #[inline(always)]
 pub(crate) fn current_for_dealloc() -> CurrentHeapForDealloc {
-    match LOCAL.try_with(|c| c.get()) {
+    match LOCAL.try_with(|c| one_more_load(c.get())) {
         // Same Э2 (task #145) one-branch collapse as `current_for_alloc`:
         // real p → `> 1` → Own (fast); null (0) and TORN (1) both fall
         // to the cold arm below, where THIS resolver (unlike
@@ -418,7 +431,7 @@ pub(crate) fn current_for_dealloc() -> CurrentHeapForDealloc {
 pub(crate) fn current_for_alloc_with_config(
     config: &crate::alloc_core::LargeCacheConfig,
 ) -> CurrentHeap {
-    match LOCAL.try_with(|c| c.get()) {
+    match LOCAL.try_with(|c| one_more_load(c.get())) {
         // See `current_for_alloc` — same Э2 (task #145) one-branch collapse:
         // real p → `> 1` → Own (fast); null (0) → cold bind; TORN (1) →
         // cold Fallback (must NOT re-arm the recycled guard). Byte-identical
