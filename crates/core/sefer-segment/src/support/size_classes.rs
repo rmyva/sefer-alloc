@@ -118,7 +118,9 @@ const GEO_COUNT: usize = 40;
 /// (1.25 / 1.5 / 1.75 MiB) on top of the six-class medium list, in the same
 /// strictly-increasing append-not-merge shape.
 #[cfg(not(feature = "medium-classes"))]
-const EXTRAS: &[usize] = &[256, 512, 1024, 2048, 4096, 6144, 8192, 12288, 16384];
+const EXTRAS: &[usize] = &[
+    96, 128, 256, 512, 1024, 1280, 1536, 2048, 3072, 4096, 6144, 8192, 12288, 16384,
+];
 #[cfg(all(feature = "medium-classes", not(feature = "medium-classes-wide")))]
 const EXTRAS: &[usize] = &[
     256,

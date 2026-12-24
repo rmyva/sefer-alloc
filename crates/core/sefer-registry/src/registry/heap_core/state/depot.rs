@@ -23,7 +23,7 @@ pub(crate) const DEPOT_K_MAX: u8 = 1;
 #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
 pub(crate) const DEPOT_K: [u8; DEPOT_CLASSES] = {
     let mut k = [2u8; DEPOT_CLASSES];
-    let small = [8u8, 8, 8, 8, 8, 8, 7, 1];
+    let small = [8u8, 8, 8, 8, 8, 8, 8, 8, 7, 1];
     let mut c = 0;
     while c < small.len() {
         k[c] = small[c];
@@ -38,7 +38,7 @@ pub(crate) const DEPOT_K: [u8; DEPOT_CLASSES] = {
 pub(crate) const DEPOT_K: [u8; DEPOT_CLASSES] = {
     let mut k = [0u8; DEPOT_CLASSES];
     let mut c = 0;
-    while c < 7 {
+    while c < 9 {
         k[c] = 1;
         c += 1;
     }
@@ -51,7 +51,7 @@ pub(crate) const fn parks_magazines(c: usize) -> bool {
     c < DEPOT_CLASSES
         && (cfg!(all(feature = "small-lane-batch", not(feature = "hardened"))) || DEPOT_K[c] != 0)
 }
-pub(crate) const DEPOT_BUDGET_BYTES: usize = 240 * 1024;
+pub(crate) const DEPOT_BUDGET_BYTES: usize = 272 * 1024;
 /// `DEPOT_K` widened to every small class (0 = no depot), so the inline
 /// overflow gate needs no separate `c < DEPOT_CLASSES` test.
 pub(crate) const DEPOT_CAP: [u8; SMALL_CLASS_COUNT] = {
@@ -81,14 +81,14 @@ const _: () = assert!(crate::alloc_core::size_classes::SIZE_CLASS_TABLE[1] == 32
 const _: () = assert!(crate::alloc_core::size_classes::SIZE_CLASS_TABLE[2] == 48);
 const _: () = assert!(crate::alloc_core::size_classes::SIZE_CLASS_TABLE[3] == 64);
 const _: () = assert!(crate::alloc_core::size_classes::SIZE_CLASS_TABLE[4] == 80);
-const _: () = assert!(crate::alloc_core::size_classes::SIZE_CLASS_TABLE[5] == 112);
-const _: () = assert!(crate::alloc_core::size_classes::SIZE_CLASS_TABLE[6] == 144);
-const _: () = assert!(crate::alloc_core::size_classes::SIZE_CLASS_TABLE[7] == 192);
+const _: () = assert!(crate::alloc_core::size_classes::SIZE_CLASS_TABLE[5] == 96);
+const _: () = assert!(crate::alloc_core::size_classes::SIZE_CLASS_TABLE[6] == 112);
+const _: () = assert!(crate::alloc_core::size_classes::SIZE_CLASS_TABLE[7] == 128);
 const _: () = assert!(depot_bytes() <= DEPOT_BUDGET_BYTES);
 #[cfg(not(all(feature = "small-lane-batch", not(feature = "hardened"))))]
-const _: () = assert!(depot_bytes() == 241_408);
+const _: () = assert!(depot_bytes() == 270_080);
 #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
-const _: () = assert!(depot_bytes() == 31_744);
+const _: () = assert!(depot_bytes() == 46_080);
 // Every depot class parks `XFER_CAP` blocks: its K fits the store and its free
 // park cap is the whole magazine.
 const _: () = {
