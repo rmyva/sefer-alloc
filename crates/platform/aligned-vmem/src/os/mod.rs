@@ -61,7 +61,7 @@ pub(crate) use windows::reserve_aligned_huge_raw;
 #[cfg(all(windows, not(miri), feature = "lazy-commit", not(aligned_vmem_mock)))]
 pub(crate) use windows::{commit_range_impl, reserve_aligned_lazy_raw};
 #[cfg(all(windows, not(miri), not(aligned_vmem_mock)))]
-pub(crate) use windows::{decommit_pages_impl, discard_pages_impl, recommit_pages_impl};
+pub(crate) use windows::{decommit_pages_impl, recommit_pages_impl};
 #[cfg(all(windows, not(miri)))]
 pub(crate) use windows::{
     release_reservation, release_reservation_checked, reserve_aligned_raw, GetSystemInfo,

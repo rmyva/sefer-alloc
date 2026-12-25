@@ -557,52 +557,6 @@ pub(crate) fn reserve_aligned_huge_raw(
     win_reserve_commit(size, align, size, MEM_LARGE_PAGES)
 }
 
-/// Discard the contents of committed pages and keep them committed:
-/// `DiscardVirtualMemory`, which also takes them out of the working set, or
-/// `MEM_RESET` where that is refused or absent (Windows 7).
-///
-/// # Safety
-///
-/// `[base+start, base+end)` must be a non-empty, page-aligned range of committed
-/// pages of one reservation whose contents nothing relies on.
-#[cfg(all(windows, not(miri)))]
-#[cfg_attr(aligned_vmem_mock, allow(dead_code))]
-pub(crate) unsafe fn discard_pages_impl(
-    base: *mut u8,
-    start: usize,
-    end: usize,
-) -> Result<(), VmemError> {
-    let len = end - start;
-    // SAFETY: the caller guarantees the range is inside one reservation.
-    let addr = unsafe { base.add(start) }.cast::<core::ffi::c_void>();
-    #[cfg(not(target_vendor = "win7"))]
-    {
-        #[cfg(feature = "fault-injection")]
-        let refused = fault_injection::should_fail_discard();
-        #[cfg(not(feature = "fault-injection"))]
-        let refused = false;
-        // SAFETY: committed pages whose contents the caller gave up.
-        if !refused && unsafe { DiscardVirtualMemory(addr, len) } == 0 {
-            return Ok(());
-        }
-    }
-    // SAFETY: as above; `MEM_RESET` changes neither the commit nor the
-    // protection, and the protection argument is ignored but must be valid.
-    let reset = unsafe { VirtualAlloc(addr, len, MEM_RESET, PAGE_READWRITE) };
-    if reset.is_null() {
-        Err(VmemError::last_os_error())
-    } else {
-        Ok(())
-    }
-}
-
-#[cfg(all(windows, not(miri), not(target_vendor = "win7")))]
-extern "system" {
-    /// Returns a Win32 error code; `0` is success.
-    #[cfg_attr(aligned_vmem_mock, allow(dead_code))]
-    fn DiscardVirtualMemory(virtual_address: *mut core::ffi::c_void, size: usize) -> u32;
-}
-
 #[cfg(all(windows, not(miri)))]
 extern "system" {
     fn VirtualAlloc(
@@ -641,9 +595,6 @@ pub(crate) struct SystemInfo {
 const MEM_COMMIT: u32 = 0x0000_1000;
 #[cfg(all(windows, not(miri)))]
 const MEM_RESERVE: u32 = 0x0000_2000;
-#[cfg(all(windows, not(miri)))]
-#[cfg_attr(aligned_vmem_mock, allow(dead_code))]
-const MEM_RESET: u32 = 0x0008_0000;
 /// WJ-1: attempts of the aligned re-reserve before the two-call path.
 #[cfg(all(windows, not(miri)))]
 const RERESERVE_TRIES: usize = 4;

@@ -12,7 +12,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
-- **`try_discard(base, start, end)`** — discard the contents of committed pages and keep them committed, so the next access needs no recommit: `DiscardVirtualMemory` on Windows with a `MEM_RESET` fallback, the `try_decommit` backend elsewhere. Contents afterwards are undefined. With the mock backend: `mock::Call::Discard`; with `fault-injection`: `arm_fail_next_discard` (forces the fallback).
 - **`resident_pages` on 64-bit Windows** (`K32QueryWorkingSetEx`, every page, 128 per call, no allocation; an unmapped or trimmed page counts as absent) and **`windows_64k_pages_available()`** (feature `windows-64k-pages`).
 - **`mostly_resident(addr, len)`**: whether at least half of a range is resident; on 64-bit Windows a clearly sparse range is settled with one call.
 - **`resident_pages(addr, len)`** and **`thp_madvise_mode()`**: passive by-address residency count (Linux `mincore(2)`, at most 8 MiB per call) and whether the host's transparent-huge-page mode is `madvise`; `None` / `false` without the backend.

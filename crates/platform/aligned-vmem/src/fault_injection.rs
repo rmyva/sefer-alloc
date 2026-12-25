@@ -291,29 +291,6 @@ pub(crate) fn should_fail_decommit() -> bool {
         .is_ok()
 }
 
-/// Remaining refusals of `DiscardVirtualMemory` (`0` = disarmed).
-static FAIL_NEXT_DISCARD: AtomicU32 = AtomicU32::new(0);
-
-/// Make the next `n` `DiscardVirtualMemory` calls of
-/// [`try_discard`](crate::try_discard) report failure, so that it takes its
-/// `MEM_RESET` fallback. Windows only; elsewhere nothing consumes the count.
-/// (A refusal of the whole call: [`arm_fail_next_decommit`].)
-#[cfg_attr(docsrs, doc(cfg(feature = "fault-injection")))]
-pub fn arm_fail_next_discard(n: u32) {
-    FAIL_NEXT_DISCARD.store(n, Ordering::Relaxed);
-}
-
-#[cfg(all(windows, not(miri), not(target_vendor = "win7")))]
-#[cfg_attr(aligned_vmem_mock, allow(dead_code))]
-#[allow(deprecated)] // `fetch_update` is deprecated for `try_update`, which needs a newer MSRV.
-pub(crate) fn should_fail_discard() -> bool {
-    FAIL_NEXT_DISCARD
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
-            (n > 0).then(|| n - 1)
-        })
-        .is_ok()
-}
-
 /// Remaining refusals of the 64 KiB page reservation (`0` = disarmed).
 #[cfg(feature = "windows-64k-pages")]
 static FAIL_NEXT_WIDE_PAGES: AtomicU32 = AtomicU32::new(0);

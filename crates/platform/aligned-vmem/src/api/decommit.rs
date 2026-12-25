@@ -4,8 +4,6 @@ use crate::error::VmemError;
 use crate::fault_injection;
 #[cfg(aligned_vmem_mock)]
 use crate::mock;
-#[cfg(all(windows, not(miri), not(aligned_vmem_mock)))]
-use crate::os::discard_pages_impl;
 #[cfg(not(aligned_vmem_mock))]
 use crate::os::{decommit_pages_impl, DecommitKind};
 use crate::page_size::{page_size_or_poison, PAGE_SIZE_QUERY_FAILED};
@@ -523,75 +521,4 @@ pub unsafe fn try_decommit(
     // identical to `decommit`'s; the range was just validated well-formed and
     // non-empty above.
     Ok(unsafe { dispatch_try_decommit(base, start, end) })
-}
-
-/// Discard the contents of `[base + start, base + end)` and keep the pages
-/// usable: the next access needs no [`recommit`](crate::recommit), and the
-/// commit charge stays. Use it where [`try_decommit`] would be wrong because the
-/// memory is reused without a recommit (on Windows a decommitted page faults).
-///
-/// The contents afterwards are **undefined**: zeros, the old bytes, or zeros
-/// later. Write before relying on a value.
-///
-/// - 64-bit and 32-bit Windows: `DiscardVirtualMemory`, or `MEM_RESET` where
-///   that is refused (the pages then leave the working set only under memory
-///   pressure).
-/// - Unix: the same call as [`try_decommit`].
-/// - miri and `aligned_vmem_mock`: no system call.
-///
-/// The `Result` and [`DecommitOutcome`] read as for [`try_decommit`]. With the
-/// `fault-injection` feature, `arm_fail_next_decommit` refuses this call too.
-///
-/// # Safety
-///
-/// - `base` must be the [`as_ptr`](crate::Reservation::as_ptr) of a live
-///   reservation and `end` at most its length.
-/// - The whole range must be committed.
-/// - Nothing may rely on the contents of the range, and no reference into it
-///   may be live.
-/// - The reservation must not use huge or large pages.
-pub unsafe fn try_discard(
-    base: *mut u8,
-    start: usize,
-    end: usize,
-) -> Result<DecommitOutcome, VmemError> {
-    let ps = page_size_or_poison();
-    if ps == PAGE_SIZE_QUERY_FAILED {
-        return Err(VmemError::os_refusal_unknown_code());
-    }
-    if !decommit_range_is_well_formed(start, end, ps) {
-        return Err(VmemError::invalid_argument());
-    }
-    if start == end {
-        return Ok(DecommitOutcome::Skipped);
-    }
-    #[cfg(aligned_vmem_mock)]
-    {
-        mock::record(mock::Call::Discard {
-            base: base.addr(),
-            start,
-            end,
-        });
-        Ok(DecommitOutcome::Advised)
-    }
-    #[cfg(not(aligned_vmem_mock))]
-    {
-        #[cfg(feature = "fault-injection")]
-        if fault_injection::should_fail_decommit() {
-            return Ok(DecommitOutcome::Refused(
-                VmemError::os_refusal_unknown_code(),
-            ));
-        }
-        #[cfg(all(windows, not(miri)))]
-        // SAFETY: forwarded from the caller's contract; the range was just
-        // validated page-aligned and non-empty.
-        let result = unsafe { discard_pages_impl(base, start, end) };
-        #[cfg(not(all(windows, not(miri))))]
-        // SAFETY: as above.
-        let result = unsafe { decommit_pages_impl(base, start, end, DecommitKind::Eager) };
-        Ok(match result {
-            Ok(()) => DecommitOutcome::Advised,
-            Err(error) => DecommitOutcome::Refused(error),
-        })
-    }
 }
