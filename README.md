@@ -1092,10 +1092,6 @@ Per-crate status:
 | `globalalloc-model` | [![Crates.io](https://img.shields.io/crates/v/globalalloc-model.svg)](https://crates.io/crates/globalalloc-model) | [![Documentation](https://docs.rs/globalalloc-model/badge.svg)](https://docs.rs/globalalloc-model) |
 | `proc-memstat` | [![Crates.io](https://img.shields.io/crates/v/proc-memstat.svg)](https://crates.io/crates/proc-memstat) | [![Documentation](https://docs.rs/proc-memstat/badge.svg)](https://docs.rs/proc-memstat) |
 | `proc-probe` | [![Crates.io](https://img.shields.io/crates/v/proc-probe.svg)](https://crates.io/crates/proc-probe) | [![Documentation](https://docs.rs/proc-probe/badge.svg)](https://docs.rs/proc-probe) |
-| `sefer-alloc-core` | [![Crates.io](https://img.shields.io/crates/v/sefer-alloc-core.svg)](https://crates.io/crates/sefer-alloc-core) | [![Documentation](https://docs.rs/sefer-alloc-core/badge.svg)](https://docs.rs/sefer-alloc-core) |
-| `sefer-registry` | [![Crates.io](https://img.shields.io/crates/v/sefer-registry.svg)](https://crates.io/crates/sefer-registry) | [![Documentation](https://docs.rs/sefer-registry/badge.svg)](https://docs.rs/sefer-registry) |
-| `sefer-segment` | [![Crates.io](https://img.shields.io/crates/v/sefer-segment.svg)](https://crates.io/crates/sefer-segment) | [![Documentation](https://docs.rs/sefer-segment/badge.svg)](https://docs.rs/sefer-segment) |
-| `sefer-platform` | [![Crates.io](https://img.shields.io/crates/v/sefer-platform.svg)](https://crates.io/crates/sefer-platform) | [![Documentation](https://docs.rs/sefer-platform/badge.svg)](https://docs.rs/sefer-platform) |
 
 ### Where `unsafe` lives (the complete list)
 
@@ -2869,10 +2865,11 @@ cargo run --release --example rss_probe --features "alloc-global alloc-xthread a
   `hardened`) compares the block's state byte, which holds its class, so it
   rejects a wrong class and an address that starts no live block.
 
-- **Some single-thread small-object scenarios are behind `mimalloc`.** On Linux
-  (`docs/perf/P675_THREADS.md`, one thread) `production` takes 1.271 of its time in
-  `wild` and 1.142 in `phase`, `production-fast` 1.022 and 1.029; on Windows
-  `production` takes 1.471 in `wild`. The older
+- **Some single-thread small-object scenarios are behind `mimalloc`.** In
+  `wild` `production` takes 1.1457 [1.0886; 1.2057] of its time on Linux and 1.1513
+  [1.1161; 1.1877] on Windows (`docs/perf/P676_OWN_BANK_PRODUCTION.md`, four machines
+  each); `production-fast` takes 1.0454 [1.0402; 1.0506] on the slowest Windows class,
+  EPYC 7763 (`docs/perf/P683_P684_SPLIT.md`). The older
   flamegraph at [`docs/PROFILE_FLAMEGRAPHS.md §1`](docs/PROFILE_FLAMEGRAPHS.md)
   shows where the time went when it was taken.
 - **NUMA latency-speedup is not benchmarked on real hardware.** QEMU
