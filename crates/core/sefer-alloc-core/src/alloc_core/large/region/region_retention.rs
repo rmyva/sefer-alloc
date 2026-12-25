@@ -80,6 +80,10 @@ impl AllocCore {
         let Some(set) = (unsafe { self.region_set_mut() }) else {
             return;
         };
+        #[cfg(windows)]
+        {
+            set.sliced_at = set.calls;
+        }
         let before = set.purge_before;
         let limit = base.max(set.idle_bytes().saturating_sub(PURGE_SLICE_BYTES));
         self.region_purge(limit, before);
@@ -120,6 +124,11 @@ impl AllocCore {
         let Some(set) = (unsafe { self.region_set_mut() }) else {
             return;
         };
+        // This call has returned a decay slice: no second one (P669's bound).
+        #[cfg(windows)]
+        if set.sliced_at == set.calls {
+            return;
+        }
         let idle = set.idle_bytes();
         let held = if closed { 0 } else { set.peak.min(set.grant) };
         if set.idle_pages <= set.purge_floor || idle <= base + held {

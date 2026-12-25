@@ -101,6 +101,9 @@ pub(in crate::alloc_core) struct LargeRegionSet {
     pub(super) purge_refused: u64,
     pub(super) map_refused: u64,
     pub(super) share_refused: u64,
+    /// Windows: `calls` at the last decay slice.
+    #[cfg(windows)]
+    pub(super) sliced_at: u32,
     /// Windows: recommits the system refused.
     pub(super) commit_refused: u64,
     /// Owns this sidecar.
