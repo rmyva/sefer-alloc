@@ -36,6 +36,7 @@ impl AllocCore {
             crate::alloc_core::state_byte::StateByte::shadow_reject(
                 b"sefer-alloc: misuse check rejected a Large free of an interior pointer in safe mode\n",
             );
+            Self::note_rejected_free();
             // R6-T55: a local interior reject is caller misuse, not a routing
             // failure — internal reject counter, never the public
             // `foreign_or_unroutable_frees`.

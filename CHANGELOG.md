@@ -20,6 +20,12 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Rejected frees are counted in `AllocStats`, task #652 (2026-12-25)
+
+- [feat] With `misuse-checks` (part of `hardened`), every rejected wrong or
+  double free by the owning thread is counted and readable as
+  `AllocStats::rejected_frees`, in a build without `internals` too.
+
 ### A damaged Large header ends the process, task #651 (2026-12-25)
 
 - [correctness fix] Before a freed Large mapping goes into the Large cache or
