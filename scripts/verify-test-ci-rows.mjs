@@ -24,7 +24,6 @@ const EXCEPTIONS = new Map([
   ['regression_segment_table_tombstone_rebuild::backshift_no_latency_spike_at_threshold_boundary', 'coarse wall clock; backshift_max_scan_steps_bounded_at_threshold_boundary is the deterministic form'],
   ['regression_merged::regression_w3_stats_aliasing_miri::old_pattern_is_sb_ub', 'counterfactual: intentional Stacked Borrows violation'],
   ['r11_p4_1_route_lookup_ab::lookup_cost_one_shard', 'manual timing probe; r11_p4_1_route_shard_moves pins the bound'],
-  ['j13b_static_reference::static_reference_samples_real_controls_without_learning', 'needs a source overlay removed with the closed huge-page study; cannot pass on unmodified source'],
   ['b4_30_first_alloc_min_stack::b4_30_probe_child', 'child process of the stack budget tests'],
   ['oxx_r2_02_realloc_lazy_commit_frontier::oxx_r2_02_realloc_lazy_commit_frontier_child', 'child process of the same target'],
   ['r14_4_promotion_move_leg_reduction::promotion_bounds_child', 'child process of the same target'],
