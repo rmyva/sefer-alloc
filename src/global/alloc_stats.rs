@@ -79,7 +79,7 @@ pub struct AllocStats {
     /// (`MEM_RELEASE` / `munmap`) instead, so the helper returns after only a
     /// bump-cursor reset and never issues a payload `decommit_pages` syscall
     /// at all. Those entries are still counted here (deliberately — see the
-    /// counting note in `src/alloc_core/small/alloc_core_small_pool/decommit.rs`),
+    /// counting note in `crates/core/sefer-alloc-core/src/alloc_core/small/alloc_core_small_pool/decommit.rs`),
     /// so this field is an upper bound on real page-decommit syscalls, not an
     /// equality.
     pub decommit_calls: u64,

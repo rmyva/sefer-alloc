@@ -45,7 +45,7 @@
 //! (`alloc-decommit`, `alloc-global`, `bench-internals`, `internals`,
 //! `large-cache-extended`, `medium-classes`, `exact-span-large`,
 //! `large-reserved-capacity`, `numa-aware`). sefer-policy mirrors each of
-//! them 1:1 (all default-off, none implying another); the root crate
+//! them 1:1 (all default-off, some enable others, see `Cargo.toml`); the root crate
 //! forwards them so every `#[cfg]` evaluates exactly as before. Standalone
 //! consumers enable the same names directly on this crate.
 //!
