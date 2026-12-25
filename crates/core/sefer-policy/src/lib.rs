@@ -106,5 +106,10 @@ pub mod windows_64k_pages;
 pub mod origin_bridge;
 #[cfg(feature = "alloc-decommit")]
 pub mod policy;
+// The span geometry check guards every Large free, with or without the cache.
+#[cfg(not(feature = "alloc-decommit"))]
+pub mod policy {
+    pub mod large_thp_observation;
+}
 #[cfg(feature = "alloc-decommit")]
 pub mod small_segment_pool_config;

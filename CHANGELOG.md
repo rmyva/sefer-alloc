@@ -20,6 +20,15 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### A damaged Large header ends the process, task #651 (2026-12-25)
+
+- [correctness fix] Before a freed Large mapping goes into the Large cache or
+  back to the OS, its header geometry (reservation, reservation length, usable
+  span, payload offset) is checked against the block and against itself; a
+  mismatch ends the process with `large: corrupted block header (geometry) on
+  free`. Removing a segment from the table takes the payload address from the
+  allocator's own route record, not from that header.
+
 ### The top block of every magazine in one array, task #634 (2026-12-25)
 
 - [perf(opt-in)] With `small-lane-batch` and without `hardened` (that is,

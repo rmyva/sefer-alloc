@@ -3,7 +3,7 @@
 
 #[cfg(feature = "alloc-decommit")]
 use super::super::CachedLarge;
-use super::release_large_mapping;
+use super::{large_header_geometry_ok, release_large_mapping};
 #[cfg(all(feature = "alloc-decommit", not(feature = "numa-aware")))]
 use crate::alloc_core::alloc_core::observe_large_control;
 use crate::alloc_core::alloc_core::AllocCore;
@@ -82,6 +82,10 @@ impl AllocCore {
         state: &LargeReservationState<'_>,
         generation: u64,
     ) {
+        // Before the cache or the OS trusts it.
+        if !large_header_geometry_ok(base, header) {
+            fatal(b"large: corrupted block header (geometry) on free\n");
+        }
         #[cfg(feature = "alloc-decommit")]
         {
             // Decay ticks on every Large free; the pool shares the cadence.
