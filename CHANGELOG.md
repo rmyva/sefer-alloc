@@ -54,6 +54,28 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
   null. The refusal now collects everything published to the heap, gives the
   retained memory back and retries once; this includes a moving `realloc` of
   an own block. Cost only on a refusal.
+### Damaged segment header fields are caught, task #653 (2026-12-25)
+
+- [correctness fix] A header snapshot keeps the segment kind as a raw byte, so
+  a damaged byte reads as `Unknown` instead of forming an invalid enum value.
+  No instruction is added.
+- [correctness fix] Under `hardened`, carving from a bump cursor below the
+  segment metadata ends the process. Other builds are unchanged.
+
+### Rejected frees are counted in `AllocStats`, task #652 (2026-12-25)
+
+- [feat] With `misuse-checks` (part of `hardened`), every rejected wrong or
+  double free by the owning thread is counted and readable as
+  `AllocStats::rejected_frees`, in a build without `internals` too.
+
+### A damaged Large header ends the process, task #651 (2026-12-25)
+
+- [correctness fix] Before a freed Large mapping goes into the Large cache or
+  back to the OS, its header geometry (reservation, reservation length, usable
+  span, payload offset) is checked against the block and against itself; a
+  mismatch ends the process with `large: corrupted block header (geometry) on
+  free`. Removing a segment from the table takes the payload address from the
+  allocator's own route record, not from that header.
 
 ### The top block of every magazine in one array, task #634 (2026-12-25)
 

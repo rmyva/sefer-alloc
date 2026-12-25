@@ -113,7 +113,7 @@ const LARGE_RESERVED_CAP_BYTES: usize = 16 * SEGMENT;
 #[cfg(all(feature = "large-reserved-capacity", not(feature = "numa-aware")))]
 const LARGE_RESERVED_CAP_GROWTH_FACTOR: usize = 4;
 
-fn large_payload_offset(align: usize) -> usize {
+pub(crate) fn large_payload_offset(align: usize) -> usize {
     if align >= SEGMENT {
         align_up(
             core::mem::size_of::<SegmentHeader>(),
