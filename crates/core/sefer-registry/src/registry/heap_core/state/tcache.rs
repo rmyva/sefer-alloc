@@ -339,6 +339,10 @@ pub(crate) struct PerClass {
     /// overflow ring accepts; latched back to the floor when the overflow
     /// refuses (budget, OS) or its ring fills, until the overflow shrinks.
     pub(crate) limit: u16,
+    /// 8-byte units from a block's start to its last word, 0 up to 64 B: the
+    /// issue prefetch's second line. In the tail padding under a `u64` mask.
+    #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+    pub(crate) tail: u16,
 }
 
 // F4 (task #496): the layout the doc comment above states.
@@ -374,6 +378,18 @@ const _: () = assert!(
     "PerClass with a u64 virgin mask: mask at 8, limit at 16"
 );
 
+/// [`PerClass::tail`] of class `c`. Clamped: past 512 KiB the second hint
+/// lands inside the block.
+#[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+fn tail_of(c: usize) -> u16 {
+    let size = SizeClasses::block_size(c);
+    if size <= 64 {
+        0
+    } else {
+        ((size - 8) / 8).min(usize::from(u16::MAX)) as u16
+    }
+}
+
 /// G1-K7: `PerClass::marks` bit — the class parked into its floor this epoch.
 #[cfg(feature = "alloc-decommit")]
 pub(crate) const MARK_FLOOR: u8 = 1;
@@ -391,6 +407,8 @@ impl PerClass {
             #[cfg(feature = "virgin-zero-skip")]
             virgin_mask: 0,
             limit: 0,
+            #[cfg(all(feature = "small-lane-batch", not(feature = "hardened")))]
+            tail: 0,
         }
     }
 }
@@ -474,6 +492,7 @@ impl Tcache {
         while c < SMALL_CLASS_COUNT {
             let mut class = PerClass::new();
             class.limit = crate::registry::heap_core::state::depot::DEPOT_CAP[c] as u16;
+            class.tail = tail_of(c);
             // SAFETY: `c < SMALL_CLASS_COUNT`, the length of the array.
             unsafe { classes.add(c).write(class) };
             c += 1;
@@ -481,7 +500,8 @@ impl Tcache {
     }
 
     /// [`Self::init_in`] into zeroed memory: zero is already the empty class, so
-    /// only the non-zero park limits are written and no slot page is touched.
+    /// only the non-zero park limits and prefetch tails are written and no slot
+    /// page is touched.
     ///
     /// # Safety
     ///
@@ -498,6 +518,11 @@ impl Tcache {
             if limit != 0 {
                 // SAFETY: `c < SMALL_CLASS_COUNT`, the length of the array.
                 unsafe { ::core::ptr::addr_of_mut!((*classes.add(c)).limit).write(limit) };
+            }
+            let tail = tail_of(c);
+            if tail != 0 {
+                // SAFETY: `c < SMALL_CLASS_COUNT`, the length of the array.
+                unsafe { ::core::ptr::addr_of_mut!((*classes.add(c)).tail).write(tail) };
             }
             c += 1;
         }
