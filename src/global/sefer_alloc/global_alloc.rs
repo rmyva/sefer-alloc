@@ -67,6 +67,11 @@ fn alloc_via_fallback(sefer: &SeferAlloc, layout: Layout) -> *mut u8 {
 #[cold]
 #[inline(never)]
 fn reclaim_exited_heaps() -> bool {
+    // A maintenance lease dropped on a panicking thread ends the process, so a
+    // refusal during unwinding stays a null return.
+    if std::thread::panicking() {
+        return false;
+    }
     let mut cursor = 0;
     crate::registry::HeapRegistry::maintenance_pass(&mut cursor, usize::MAX) != 0
 }

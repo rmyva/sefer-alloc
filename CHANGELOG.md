@@ -20,6 +20,13 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### A refused allocation during unwinding returns null, task #686 (2026-12-25)
+
+- [fix] With a heap of an exited thread in the registry, a refused allocation
+  on a panicking thread (a destructor or the panic hook) ended the process
+  with `maintenance lease dropped while panicking`. The refusal now skips that
+  pass while the thread is panicking and returns null.
+
 ### A refused Large request collects remotely freed Small segments, task #685 (2026-12-25)
 
 - [fix] When the OS or the segment table refused a Large request, the heap
