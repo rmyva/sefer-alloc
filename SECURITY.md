@@ -36,23 +36,24 @@ nothing.
 
 | Program error | `production` | with `misuse-checks` | `hardened` |
 |---|---|---|---|
-| Double free of a small block by its own thread, before the block is issued again | not detected; the block gets two owners | dropped silently | dropped silently |
+| Double free of a small block by its own thread, before the block is issued again | not detected; the block gets two owners | dropped and counted | dropped and counted |
 | The same after the block was issued again | frees the new owner's block | same | same |
-| Interior or misaligned pointer to a small block, own thread | can enter the magazine and be issued again | dropped silently | dropped silently |
-| Layout of another size class, own thread | enters the other class's magazine | dropped silently | dropped silently |
+| Interior or misaligned pointer to a small block, own thread | can enter the magazine and be issued again | dropped and counted | dropped and counted |
+| Layout of another size class, own thread | enters the other class's magazine | dropped and counted | dropped and counted |
 | Another thread frees a 16-aligned interior address | the owner aborts the process later | dropped by the freeing thread and counted | dropped by the freeing thread and counted |
 | Pointer that is not from this allocator | dropped and counted in `foreign_or_unroutable_frees` | same | same |
 | Write after free into a free-list link | abort only if the link leaves the carved part of the segment or is not 16-aligned | same | abort unless the target is a free block of the same class |
 | Write after free into a block held in a magazine; read after free | not detected | not detected | not detected |
 | Overflow into a neighbouring live block | not detected | not detected | not detected |
 | Damaged free-list head in a segment header | not checked | not checked | abort |
-| Damaged header of a Large block (other than its state word) | trusted | trusted | trusted, apart from the layout comparison on free |
-| Interior pointer to a Large block, own thread | frees the whole block | dropped silently | dropped silently |
+| Bump cursor of a segment damaged to below its metadata | not checked | not checked | abort |
+| Damaged header of a Large block (other than its state word) | abort on free if the reservation, its length, the usable span or the payload offset no longer fit the block | same | same, and the layout is compared on free |
+| Interior pointer to a Large block, own thread | frees the whole block | dropped and counted | dropped and counted |
 
 The `production` column also covers `production-fast`, with one difference: its
 grouped free-list links (`small-lane-batch`) accept a link damaged by adding 1
-to 7. Dropped calls of the own thread are not reported: there is no abort, no
-message and no public counter. No build has encoded free-list pointers, random
+to 7. Dropped calls of the own thread do not stop the program and print nothing;
+`AllocStats::rejected_frees` counts them. No build has encoded free-list pointers, random
 placement, quarantine, erase on free, canaries or guard pages.
 
 ### Comparison with other hardened allocators
@@ -68,7 +69,7 @@ As described in each project's own documentation on 2026-12-25.
 | Quarantine | no | no | no | queue and random swap |
 | Erase on free and write-after-free check | no | no | no | yes |
 | Canaries | no | no | no | yes |
-| Double free | dropped silently | detected and ignored | noticed when the block is issued again | every invalid free is detected |
+| Double free | dropped and counted | detected and ignored | noticed when the block is issued again | every invalid free is detected |
 
 Sources:
 [mimalloc, Secure Mode](https://github.com/microsoft/mimalloc/blob/master/readme.md),
