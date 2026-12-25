@@ -12,9 +12,11 @@ pub(in crate::alloc_core) const MAX_REGIONS: usize = ResolvedLargeRegion::MAX_RE
 /// Bytes of one 2 MiB page.
 pub(super) const PAGE_BYTES: usize = RunMap::PAGE_SLOTS * RunMap::SLOT_BYTES;
 // A region the config allows must fit the run map: `RunMap::reset` would cut a
-// larger one silently.
+// larger one silently. 64 KiB slots keep every purge range whole 64 KiB
+// Windows pages.
 const _: () = assert!(
     RunMap::SLOT_BYTES == ResolvedLargeRegion::SLOT
+        && PAGE_BYTES.is_multiple_of(64 << 10)
         && PAGE_BYTES == ResolvedLargeRegion::CHUNK
         && RunMap::MAX_SLOTS * RunMap::SLOT_BYTES >= ResolvedLargeRegion::MAX_REGION_BYTES
 );

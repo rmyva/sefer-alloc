@@ -5,7 +5,8 @@ use super::LargeRegionMode;
 /// The knobs of the shared Large regions; unset fields take the defaults.
 /// Invalid values are rounded or clamped, never rejected.
 ///
-/// Regions exist on 64-bit Linux with 4 KiB pages only.
+/// Regions exist on 64-bit Linux and Windows with 4 KiB pages only. On Windows
+/// `Auto` also needs `windows-large-64k-pages`.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct LargeRegionConfig {

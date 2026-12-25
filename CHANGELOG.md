@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Large regions on 64-bit Windows, task #637 (2026-12-25)
+
+- `large-region` (part of `production-fast`) now also works on 64-bit Windows: regions of 256 MiB are committed whole, on 64 KiB pages with `windows-large-64k-pages`, without huge-page advice, and idle pages are discarded (`aligned_vmem::try_discard`), not decommitted. In a dense heap a block up to `max_block_bytes` takes a region run instead of its own `windows-large-spans` mapping, so a growing `realloc` there has no spare capacity. Commit charge rises by whole regions. `production` and Linux are unchanged. A trial: judged by page-fault counts first (`docs/perf/P688_WINDOWS_REGION_COUNTS_PREREG.md`).
+
 ### free-lane-own-bank joins production, task #623 (2026-12-25)
 
 - [perf(runtime)] `free-lane-own-bank` is part of the `production` feature set (ten features): the own-thread small-free fast lane finds the block's segment with one lookup in a compact own-segment bank and writes neither the memo nor `own_cache`. No algorithm changed. Time against `production` without it, direct `GlobalAlloc` calls on a static `SeferAlloc`, four hosted machines per system (Linux / Windows): `wild` 0.8883 [0.8556; 0.9222] / 0.9101 [0.9043; 0.9159], `growmix` 0.9036 / 0.9678, `regrow` 0.9743 / 0.9918, `phase` 0.9868 / 0.9838, no scenario with a point above 1.0039, memory the same (`docs/perf/P676_OWN_BANK_PRODUCTION.md`). `hardened` builds have no fast free lane; they do get the compact bank layout in the segment table.

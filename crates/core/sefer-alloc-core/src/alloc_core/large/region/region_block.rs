@@ -20,12 +20,25 @@ const MAP_WAIT: u32 = 64;
 /// `(base, reservation, reservation length)` of a fresh region.
 type Mapping = (*mut u8, *mut u8, usize);
 
-/// Map one region. `None` = the system refused the memory.
+/// Map one region. `None` = the system refused the memory. `wide`: 64 KiB
+/// pages where `windows-large-64k-pages` and the system give them.
 #[cfg(not(feature = "numa-aware"))]
-fn map_region(bytes: usize) -> Option<(Mapping, bool)> {
-    let segment = crate::alloc_core::os::Segment::reserve(bytes)?;
-    // Miri has no advice call.
-    let advised = cfg!(miri) || segment.try_advise_huge_pages_range(0, bytes).is_ok();
+fn map_region(bytes: usize, wide: bool) -> Option<(Mapping, bool)> {
+    use crate::alloc_core::os::Segment;
+    #[cfg(all(windows, feature = "windows-large-64k-pages"))]
+    let reserved = if wide {
+        Segment::reserve_64k_pages(bytes)
+    } else {
+        Segment::reserve(bytes)
+    };
+    #[cfg(not(all(windows, feature = "windows-large-64k-pages")))]
+    let reserved = {
+        let _ = wide;
+        Segment::reserve(bytes)
+    };
+    let segment = reserved?;
+    // Miri has no advice call; Windows regions take no huge-page advice.
+    let advised = cfg!(any(miri, windows)) || segment.try_advise_huge_pages_range(0, bytes).is_ok();
     let mapping = (
         segment.as_ptr(),
         segment.reservation().as_ptr(),
@@ -37,7 +50,7 @@ fn map_region(bytes: usize) -> Option<(Mapping, bool)> {
 
 /// Regions are off under `numa-aware`.
 #[cfg(feature = "numa-aware")]
-fn map_region(_bytes: usize) -> Option<(Mapping, bool)> {
+fn map_region(_bytes: usize, _wide: bool) -> Option<(Mapping, bool)> {
     None
 }
 
@@ -47,11 +60,14 @@ impl AllocCore {
         config: &LargeCacheConfig,
     ) -> ResolvedLargeRegion {
         let resolved = config.resolved_large_region();
-        let platform = cfg!(all(target_os = "linux", target_pointer_width = "64"))
-            && !cfg!(any(feature = "numa-aware", feature = "hardened"))
+        let platform = cfg!(all(
+            any(target_os = "linux", windows),
+            target_pointer_width = "64"
+        )) && !cfg!(any(feature = "numa-aware", feature = "hardened"))
             && aligned_vmem::page_size() == HEADER_BYTES;
-        // What `Auto` needs beyond this (THP `madvise`, no prefault, the
-        // default tuple) is the gate's own eligibility: it then never opens.
+        // What `Auto` needs beyond this (no prefault, the default tuple, and
+        // THP `madvise` or, on Windows, `windows-large-64k-pages`) is the
+        // gate's own eligibility: it then never opens.
         if !platform {
             return ResolvedLargeRegion::OFF;
         }
@@ -281,7 +297,12 @@ impl AllocCore {
         let refused = false;
         // A region is optional: a refusal takes the ordinary path and never
         // costs the heap its retained memory.
-        let mapping = if refused { None } else { map_region(bytes) };
+        let wide = self.dense_gate.allows_64k_pages();
+        let mapping = if refused {
+            None
+        } else {
+            map_region(bytes, wide)
+        };
         let Some(((base, reservation, reservation_len), advised)) = mapping else {
             set.map_refused += 1;
             set.map_wait = MAP_WAIT;

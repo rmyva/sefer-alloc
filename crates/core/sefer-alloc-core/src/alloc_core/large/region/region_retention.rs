@@ -5,6 +5,12 @@ use super::large_region_set::{LargeRegionSet, PAGE_BYTES};
 use crate::alloc_core::alloc_core::{release_large_mapping, AllocCore};
 use crate::alloc_core::config::policy::large_thp_runtime::PeakRetentionBudget;
 use crate::alloc_core::large_cache_config::large_region::LargeRegionMode;
+// Idle pages are reused without a recommit: on Windows a decommit would make
+// the next access fault, so their contents are discarded instead.
+#[cfg(not(windows))]
+use aligned_vmem::try_decommit as release_idle;
+#[cfg(windows)]
+use aligned_vmem::try_discard as release_idle;
 
 /// Region calls between two clock reads.
 const TICK_STRIDE: u32 = 64;
@@ -177,11 +183,11 @@ impl AllocCore {
                 end += 1;
             }
             let pages = end - first;
-            // SAFETY: the range is inside this core's mapped region and no slot
-            // of these pages is live, so no reference into it exists.
-            let outcome = unsafe {
-                aligned_vmem::try_decommit(region.base, first * PAGE_BYTES, end * PAGE_BYTES)
-            };
+            // SAFETY: the range is inside this core's mapped, committed region
+            // and no slot of these pages is live, so no reference into it
+            // exists; the next run there writes before it reads.
+            let outcome =
+                unsafe { release_idle(region.base, first * PAGE_BYTES, end * PAGE_BYTES) };
             let confirmed =
                 !set.refuse_purge && matches!(outcome, Ok(aligned_vmem::DecommitOutcome::Advised));
             if confirmed {

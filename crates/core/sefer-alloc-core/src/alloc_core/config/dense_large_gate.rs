@@ -170,6 +170,13 @@ impl DenseLargeGate {
         self.eligible == Some(true)
     }
 
+    /// `large-region`: `false` once an explicit setting or the platform ruled
+    /// the gate out; on Windows that covers 64 KiB pages in regions.
+    #[cfg(feature = "large-region")]
+    pub(in crate::alloc_core) fn allows_64k_pages(&self) -> bool {
+        self.eligible != Some(false)
+    }
+
     /// `windows-large-64k-pages`, asked before a fresh reservation.
     #[cfg(all(
         windows,
