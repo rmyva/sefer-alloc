@@ -676,7 +676,7 @@ impl SegmentTable {
         if let Some(routes) = &mut self.routes {
             routes.remove(slot_id);
         }
-        ActiveKindIndex::clear(self.active_kind, slot_id, hdr.kind);
+        ActiveKindIndex::clear(self.active_kind, slot_id, hdr.kind());
         // OPT-B: remove the hash entry (backward-shift deletion) BEFORE
         // releasing the OS reservation.
         self.hash_remove(base);

@@ -20,6 +20,14 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Damaged segment header fields are caught, task #653 (2026-12-25)
+
+- [correctness fix] A header snapshot keeps the segment kind as a raw byte, so
+  a damaged byte reads as `Unknown` instead of forming an invalid enum value.
+  No instruction is added.
+- [correctness fix] Under `hardened`, carving from a bump cursor below the
+  segment metadata ends the process. Other builds are unchanged.
+
 ### Rejected frees are counted in `AllocStats`, task #652 (2026-12-25)
 
 - [feat] With `misuse-checks` (part of `hardened`), every rejected wrong or
