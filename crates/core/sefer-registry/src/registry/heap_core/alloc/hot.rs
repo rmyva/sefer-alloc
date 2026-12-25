@@ -566,13 +566,9 @@ impl HeapCore {
     /// The Large branch consumes the same descriptor obligations as
     /// [`alloc`](Self::alloc), then calls `alloc_large` directly to
     /// obtain the freshness tuple (which `self.core.alloc` discards). The
-    /// `virgin-zero-skip` Small branch mirrors this shape exactly: it
-    /// bypasses `self.alloc()` (the magazine fast path) to reach
-    /// `AllocCore::alloc_small_with_virgin` directly, so the virgin signal
-    /// (which the magazine's `PerClass.slots: [*mut u8; TCACHE_CAP]` has no
-    /// room to carry) is never lost. This is an additive restructuring of
-    /// THIS method's own dispatch only; `HeapCore::alloc`'s body (the plain
-    /// `alloc`/`GlobalAlloc::alloc` magazine fast path) is untouched.
+    /// `virgin-zero-skip` Small branch with `fastbin` goes through the magazine
+    /// (`alloc_small_zeroed_via_magazine`), which returns the block with its
+    /// virgin bit; a warm reuse keeps its usual path.
     #[allow(unsafe_code)]
     // P2.2: canonical `pub unsafe` RootNode forms (sefer-segment support/node.rs), scoped to this method.
     #[must_use]
