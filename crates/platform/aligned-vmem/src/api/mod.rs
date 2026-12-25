@@ -13,7 +13,7 @@ mod residency;
 mod lazy_commit;
 
 pub(crate) use decommit::dispatch_try_decommit;
-pub use decommit::{decommit, try_decommit};
+pub use decommit::{decommit, try_decommit, try_discard};
 pub use leak_zeroed_pages::leak_zeroed_pages;
 pub use recommit::{recommit, try_recommit};
 #[cfg(feature = "fault-injection")]

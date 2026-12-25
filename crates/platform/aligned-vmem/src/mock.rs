@@ -135,6 +135,16 @@ pub enum Call {
         /// End offset in bytes.
         end: usize,
     },
+    /// [`crate::try_discard`].
+    #[non_exhaustive]
+    Discard {
+        /// Span base address, as `usize`.
+        base: usize,
+        /// Start offset in bytes.
+        start: usize,
+        /// End offset in bytes.
+        end: usize,
+    },
     /// [`crate::decommit_lazy`].
     #[non_exhaustive]
     DecommitLazy {
@@ -204,6 +214,12 @@ impl Call {
     #[must_use]
     pub fn decommit(base: usize, start: usize, end: usize) -> Self {
         Call::Decommit { base, start, end }
+    }
+
+    /// Create a [`Call::Discard`] variant.
+    #[must_use]
+    pub fn discard(base: usize, start: usize, end: usize) -> Self {
+        Call::Discard { base, start, end }
     }
 
     /// Create a [`Call::DecommitLazy`] variant.
