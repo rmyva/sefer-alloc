@@ -23,6 +23,9 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 ### OS layer: small fixes, tasks #678 and #680 (2026-12-25)
 
 - [fix] `aligned-vmem` declares `mmap`'s offset as 64-bit on `ohos`, riscv32, x32 and AArch64 ILP32 Linux.
+- [fix] `aligned-vmem`: `decommit_lazy` falls back to `MADV_DONTNEED` after `EINVAL`; Windows quota and resource errors no longer switch the 64 KiB pages off; the huge-page mode is read without `std::fs`.
+- [fix] `numa-shim` remembers an `mbind` refusal with `EPERM` or `ENOSYS`, so `numa-aware` builds stop reserving, binding and releasing on every segment.
+- [docs] `SIGBUS` after a hugetlb decommit, the Windows reservation paths, `mlockall` and decommit.
 
 ### The top block of every magazine in one array, task #634 (2026-12-25)
 
