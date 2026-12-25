@@ -226,9 +226,10 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > **Current state**
    > - **Status:** OPEN — the cause of the extra faults is found (P687 research, from recorded counts and mimalloc's source), no fix yet; the `peak-retention` budget is ruled out (P680 withdraws P678 on this point).
    > - **Current number-or-verdict:** 4 threads of 256 MiB against mimalloc: Windows 1.066 to 1.152, Linux 1.065 to 1.088 in three series; with one thread 0.73 to 0.78 and 0.94 to 0.98. On Windows 73 page faults per replacement against 33.
-   > - **Next trigger:** the count-only run P687 (`P687_CHURN_FAULTS_PREREG.md`). If its fault model is accepted: a trial of the per-heap regions of `large-region` on Windows, in `production-fast` only, judged by the fault count first. An exchange between heaps only if that is not enough.
+   > - **Next trigger:** a trial of the per-heap regions of `large-region` on Windows, in `production-fast` only, judged by the churn faults first: go on at 200,000 or fewer with four heaps of 256 MiB and 70,000 or fewer with one, stop above 250,000 (now 363,000). An exchange between heaps only if that is not enough.
    > - **Evidence:** `docs/perf/P675_THREADS.md`, `docs/perf/P678_LARGE_DENSE_THREADS.md`, `docs/perf/P680_RETENTION_BUDGET.md`, `docs/perf/P687_LARGE_DENSE_THREADS_RESEARCH.md`.
    > - **Update (2026-12-25, task #637, P687 research; no code, no new measurement):** mimalloc's threads share one pool of freed blocks, so its faults fall from 268,000 in four processes to 169,000 in four threads; ours stay at 336,000 without the budget limit. The largest part of our 73 faults per replacement, 29, comes from cached spans that cannot be split or merged.
+   > - **Update (2026-12-25, task #637, P687 run, `docs/perf/P687_CHURN_FAULTS.md`):** the fault model is accepted on all five sets of random streams (one Windows machine, EPYC 9V74); our churn faults are 1.56 to 1.96 times mimalloc's, so the judge's streams are typical.
 
 131. **[D] D1″ — sidecar с одной картой классов и ленивым обнулением по водяному знаку (C2 из D1′), запаркован с условиями входа.** (Filed 2026-10-29; `docs/perf/D1_PRIME_VERDICT.md`.)
 
