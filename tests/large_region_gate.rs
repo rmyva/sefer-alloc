@@ -197,6 +197,29 @@ mod heap {
         free(&mut core, run, SMALL);
     }
 
+    /// Rejects: a `realloc` destination refused by the Large cache, so that
+    /// every chain maps and faults it anew.
+    #[cfg(all(windows, feature = "windows-large-spans"))]
+    #[test]
+    fn a_moved_block_is_cached_although_the_gate_is_open() {
+        let _serial = serial();
+        if !host_madvises() {
+            return;
+        }
+        let mut core = core();
+        let old = open(&mut core);
+        let run = alloc(&mut core, SMALL);
+        assert!(core.dbg_large_region().gate.open);
+        // SAFETY: a live block of `SMALL` bytes.
+        let moved = unsafe { core.realloc(run, layout(SMALL), DENSE) };
+        assert!(!moved.is_null());
+        free(&mut core, moved, DENSE);
+        assert_ne!(core.dbg_large_cache_used(), 0);
+        for p in old {
+            free(&mut core, p, DENSE);
+        }
+    }
+
     /// Rejects: an opening gate that empties the whole Large cache inside one
     /// call, and one that stops after the first slice.
     #[test]
