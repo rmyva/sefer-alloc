@@ -291,7 +291,7 @@ pub(crate) fn should_fail_decommit() -> bool {
         .is_ok()
 }
 
-/// Remaining refusals of the 64 KiB page reservation (`0` = disarmed).
+/// Remaining refusals of `DiscardVirtualMemory` (`0` = disarmed).
 static FAIL_NEXT_DISCARD: AtomicU32 = AtomicU32::new(0);
 
 /// Make the next `n` `DiscardVirtualMemory` calls of
@@ -314,6 +314,7 @@ pub(crate) fn should_fail_discard() -> bool {
         .is_ok()
 }
 
+/// Remaining refusals of the 64 KiB page reservation (`0` = disarmed).
 #[cfg(feature = "windows-64k-pages")]
 static FAIL_NEXT_WIDE_PAGES: AtomicU32 = AtomicU32::new(0);
 
