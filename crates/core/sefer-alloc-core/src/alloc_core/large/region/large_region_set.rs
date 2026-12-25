@@ -104,6 +104,13 @@ pub(in crate::alloc_core) struct LargeRegionSet {
     /// Windows: `calls` at the last decay slice.
     #[cfg(windows)]
     pub(super) sliced_at: u32,
+    /// Windows: the last idle-limit or decay slice may have left pages above
+    /// the limit.
+    #[cfg(windows)]
+    pub(super) catch_up: bool,
+    /// Windows: commits to skip after a refused one.
+    #[cfg(windows)]
+    pub(super) commit_wait: u32,
     /// Windows: recommits the system refused.
     pub(super) commit_refused: u64,
     /// Owns this sidecar.

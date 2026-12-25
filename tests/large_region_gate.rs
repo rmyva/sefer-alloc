@@ -314,6 +314,7 @@ mod heap {
     #[test]
     fn a_close_returns_idle_memory_in_slices() {
         const RUN: usize = 8 * MIB - 8 * KIB;
+        const SLICE: usize = if cfg!(windows) { 8 * MIB } else { 16 * MIB };
         let _serial = serial();
         if !host_madvises() {
             return;
@@ -336,7 +337,7 @@ mod heap {
             calls += 1;
             assert!(calls < 2000, "{:?}", core.dbg_large_region());
         }
-        assert!((16 * MIB..=18 * MIB).contains(&largest), "{largest}");
+        assert!((SLICE..=SLICE + 2 * MIB).contains(&largest), "{largest}");
         assert_eq!(core.dbg_large_region().share_bytes, 0);
         for p in old {
             free(&mut core, p, DENSE);

@@ -196,3 +196,41 @@ fn decay_returns_the_share() {
     assert!(stats.idle_bytes <= 256 * MIB, "{stats:?}");
     assert_eq!((stats.share_bytes, Budget::used()), (0, 0));
 }
+
+/// Rejects (P693): a free that returns more than 8 MiB, a call that runs two
+/// slices, and pages left above the idle limit when only small calls follow.
+#[cfg(windows)]
+#[test]
+fn later_small_calls_return_the_rest_one_slice_at_a_time() {
+    const SIZE: usize = 24 * MIB;
+    const SLICE: u64 = 8 * MIB as u64;
+    let mut core = core(LargeRegionConfig::new().idle_bytes(0));
+    let blocks: Vec<_> = (0..4).map(|_| alloc(&mut core, SIZE)).collect();
+    assert_eq!(core.dbg_large_region().runs_carved, 4, "precondition");
+    let mut purged = 0;
+    let mut step = |core: &mut AllocCore| {
+        let now = core.dbg_large_region().purged_bytes;
+        let returned = now - purged;
+        purged = now;
+        assert!(returned <= SLICE, "one call returned {returned}");
+        returned
+    };
+    for (at, p) in blocks.into_iter().enumerate() {
+        free(&mut core, p, SIZE);
+        let returned = step(&mut core);
+        if at == 0 {
+            assert_eq!(returned, SLICE);
+        }
+    }
+    assert_ne!(core.dbg_large_region().idle_bytes, 0, "precondition");
+    // New small segments are the only clock left.
+    let mut small = Vec::new();
+    while core.dbg_large_region().idle_bytes != 0 {
+        assert!(small.len() < 16_384, "{:?}", core.dbg_large_region());
+        small.push(alloc(&mut core, 16 * 1024));
+        step(&mut core);
+    }
+    for p in small {
+        free(&mut core, p, 16 * 1024);
+    }
+}

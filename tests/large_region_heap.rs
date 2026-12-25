@@ -265,7 +265,7 @@ fn a_run_commits_exactly_the_returned_pages_it_covers() {
 }
 
 /// Rejects: a refused commit that faults, loses the slots or leaves the pages
-/// recorded as committed.
+/// recorded as committed, and one that the next request tries again at once.
 #[cfg(all(windows, feature = "lazy-commit-fault-injection"))]
 #[test]
 fn a_refused_commit_takes_an_ordinary_span() {
@@ -283,12 +283,21 @@ fn a_refused_commit_takes_an_ordinary_span() {
     let carved = core.dbg_large_region().runs_carved;
     aligned_vmem::fault_injection::arm_fail_next(1);
     let p = alloc(&mut core, big);
-    aligned_vmem::fault_injection::arm_fail_next(0);
     let refused = core.dbg_large_region();
     assert_eq!(refused.commit_refused, 1, "{refused:?}");
     assert_eq!(refused.runs_carved, carved);
     assert_ne!(p, a);
     mark(p, big, 1);
+    // `MAP_WAIT` requests make no attempt: an attempt would take this failure.
+    aligned_vmem::fault_injection::arm_fail_next(1);
+    for waiting in 0..64 {
+        let q = alloc(&mut core, big);
+        assert_ne!(q, a, "request {waiting}");
+        free(&mut core, q, big);
+    }
+    let waited = core.dbg_large_region();
+    assert_eq!((waited.commit_refused, waited.runs_carved), (1, carved));
+    aligned_vmem::fault_injection::arm_fail_next(0);
     let again = alloc(&mut core, big);
     assert_eq!(again, a, "the slots were lost");
     mark(again, big, 2);

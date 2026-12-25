@@ -15,8 +15,9 @@ use crate::alloc_core::segment_header::{SegmentHeader, SegmentMeta};
 
 /// Offset of the payload from the run's root.
 const HEADER_BYTES: usize = 4096;
-/// Large allocations that wait after the system refused a region.
-const MAP_WAIT: u32 = 64;
+/// Large allocations that wait after the system refused a region or, on
+/// Windows, a commit.
+pub(super) const MAP_WAIT: u32 = 64;
 
 /// `(base, reservation, reservation length)` of a fresh region.
 type Mapping = (*mut u8, *mut u8, usize);
@@ -145,6 +146,9 @@ impl AllocCore {
             if unsafe { self.region.set.as_ref() }.is_some_and(|set| set.share_blocked) {
                 return Err(false);
             }
+            // `region_alloc_run` ticks again.
+            #[cfg(windows)]
+            self.region_skip_next_slice();
         }
         self.region_alloc_run(size, align).ok_or(false)
     }

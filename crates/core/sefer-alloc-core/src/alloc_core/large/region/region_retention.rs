@@ -8,11 +8,19 @@ use crate::alloc_core::alloc_core::{release_large_mapping, AllocCore};
 use crate::alloc_core::config::policy::large_thp_runtime::PeakRetentionBudget;
 use crate::alloc_core::large_cache_config::large_region::LargeRegionMode;
 
+#[cfg(windows)]
+use super::region_block::MAP_WAIT;
+
 /// Region calls between two clock reads.
 const TICK_STRIDE: u32 = 64;
 
 /// P669: the most one call purges of a decay step.
+#[cfg(not(windows))]
 const PURGE_SLICE_BYTES: usize = 16 << 20;
+/// P693: the most one call returns; a Windows decommit of written pages costs
+/// about twice the 1 ms bound at 16 MiB.
+#[cfg(windows)]
+const PURGE_SLICE_BYTES: usize = 8 << 20;
 
 impl AllocCore {
     /// The set, if this heap ever materialised one.
@@ -35,6 +43,16 @@ impl AllocCore {
             return;
         };
         set.calls = set.calls.wrapping_add(1);
+        // Windows: `region_skip_next_slice` marked this call.
+        #[cfg(windows)]
+        if set.sliced_at == set.calls {
+            return;
+        }
+        #[cfg(windows)]
+        if set.purge_before == 0 && set.catch_up {
+            self.region_catch_up();
+            return;
+        }
         if set.purge_before != 0 {
             self.region_purge_slice();
         } else if set.calls.is_multiple_of(TICK_STRIDE) {
@@ -84,6 +102,8 @@ impl AllocCore {
         {
             set.sliced_at = set.calls;
         }
+        #[cfg(windows)]
+        let refused = set.purge_refused;
         let before = set.purge_before;
         let limit = base.max(set.idle_bytes().saturating_sub(PURGE_SLICE_BYTES));
         self.region_purge(limit, before);
@@ -92,6 +112,11 @@ impl AllocCore {
             // Short of the slice: nothing purgeable is left.
             if limit == base || set.idle_bytes() > limit {
                 set.purge_before = 0;
+            }
+            // Pages newer than the decay step may still be above the limit.
+            #[cfg(windows)]
+            {
+                set.catch_up = set.purge_refused == refused;
             }
         }
         self.region_return_share();
@@ -154,10 +179,10 @@ impl AllocCore {
         // largest blocks per free still catch up with the frees.
         #[cfg(not(windows))]
         let slice = PURGE_SLICE_BYTES.max(2 * self.region.config.get().max_block_bytes());
-        // A Windows decommit of written pages costs time: one slice per call
-        // (P669's bound); later calls catch up.
+        // A Windows decommit of written pages costs time: one slice per call;
+        // later calls catch up.
         #[cfg(windows)]
-        let slice = PURGE_SLICE_BYTES;
+        let (slice, goal, refused) = (PURGE_SLICE_BYTES, limit, set.purge_refused);
         let limit = limit.max(idle.saturating_sub(slice));
         let before = set.seq;
         let freed = self.region_purge(limit, before);
@@ -165,6 +190,40 @@ impl AllocCore {
         if let Some(set) = unsafe { self.region_set_mut() } {
             // After a pass that freed nothing, wait for one more idle page.
             set.purge_floor = if freed == 0 { set.idle_pages } else { 0 };
+            #[cfg(windows)]
+            {
+                set.sliced_at = set.calls;
+                set.catch_up =
+                    freed != 0 && set.purge_refused == refused && set.idle_bytes() > goal;
+            }
+        }
+    }
+
+    /// Windows: the next slice towards the idle limit, for a later call than the
+    /// one that left pages above it.
+    #[cfg(windows)]
+    #[cold]
+    #[allow(unsafe_code)]
+    fn region_catch_up(&mut self) {
+        // SAFETY: no other reference is live here.
+        let Some(set) = (unsafe { self.region_set_mut() }) else {
+            return;
+        };
+        set.catch_up = false;
+        // The small path does not advance `calls`: this is a new call.
+        set.sliced_at = set.calls.wrapping_sub(1);
+        self.region_enforce_idle_limit();
+    }
+
+    /// Windows: if this call has run a slice, its next tick runs none.
+    #[cfg(windows)]
+    #[allow(unsafe_code)]
+    pub(super) fn region_skip_next_slice(&mut self) {
+        // SAFETY: no other reference is live here.
+        if let Some(set) = unsafe { self.region_set_mut() } {
+            if set.sliced_at == set.calls {
+                set.sliced_at = set.calls.wrapping_add(1);
+            }
         }
     }
 
@@ -245,6 +304,11 @@ impl AllocCore {
                 page += 1;
                 continue;
             }
+            if set.commit_wait > 0 {
+                set.commit_wait -= 1;
+                set.overflow = true;
+                return false;
+            }
             let mut end = page + 1;
             while end < last && region.is_decommitted(end) {
                 end += 1;
@@ -256,6 +320,7 @@ impl AllocCore {
             };
             if !committed {
                 set.commit_refused += 1;
+                set.commit_wait = MAP_WAIT;
                 set.overflow = true;
                 return false;
             }
@@ -337,6 +402,10 @@ impl AllocCore {
         set.peak = set.live_bytes;
         set.purge_floor = 0;
         set.purge_before = 0;
+        #[cfg(windows)]
+        {
+            set.catch_up = false;
+        }
         self.region_return_share();
     }
 
@@ -380,6 +449,8 @@ impl AllocCore {
         // SAFETY: non-null is this core's live sidecar; only read here.
         match unsafe { self.region.set.as_ref() } {
             Some(set) if set.purge_before != 0 => self.region_purge_slice(),
+            #[cfg(windows)]
+            Some(set) if set.catch_up => self.region_catch_up(),
             Some(set) if set.grant != 0 => self.region_decay_step(),
             _ => {}
         }

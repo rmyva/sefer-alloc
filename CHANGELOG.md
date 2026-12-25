@@ -20,6 +20,11 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### One free returns at most 8 MiB of Windows region pages, task #637 (2026-12-25)
+
+- [perf(opt-in)] 64-bit Windows, `large-region`: one call returns at most 8 MiB of idle region pages (was 16 MiB). What stays above the idle limit is returned by later calls, also by the cold edges of the small path, one slice per call. Linux and `production` are unchanged. No speedup is claimed; the third trial is preregistered in `docs/perf/P693_WINDOWS_REGION_TIME_3_PREREG.md`.
+- [fix] After the system refused to commit returned pages again, the next 64 requests that would need a commit take their ordinary mapping without a new system call, as after a refused region.
+
 ### Large regions on 64-bit Windows, task #637 (2026-12-25)
 
 - `large-region` (part of `production-fast`) now also works on 64-bit Windows: regions of 256 MiB are committed whole, on 64 KiB pages with `windows-large-64k-pages`, without huge-page advice; idle pages are decommitted and committed again before a run covers them, at most 16 MiB returned by one free. In a dense heap a new block up to `max_block_bytes` takes a region run instead of its own `windows-large-spans` mapping; the destination of a moving `realloc` still takes that mapping, with its room to grow, and once a heap has moved one, its Large cache keeps such spans. Commit charge rises by whole regions and falls when idle pages are returned. `production` and Linux are unchanged. A trial: judged by page-fault counts first (`docs/perf/P688_WINDOWS_REGION_COUNTS_PREREG.md`).
