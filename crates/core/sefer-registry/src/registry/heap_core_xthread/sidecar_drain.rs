@@ -28,6 +28,22 @@ impl HeapCore {
         self.core.drain_large_sidecar_ingress_rescue()
     }
 
+    /// A Large request was refused: collect every block other threads freed
+    /// here, Small segments included (their table slots and memory may serve
+    /// it), then give the retained memory back. `true`: retry once. Magazine
+    /// blocks are not published, so their segments stay.
+    #[cfg(feature = "fastbin")]
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn collect_after_refusal(&mut self) -> bool {
+        if self.drain_sidecar_ingress() == 0 {
+            return false;
+        }
+        #[cfg(feature = "alloc-decommit")]
+        self.core.release_retention_after_drain();
+        true
+    }
+
     #[cfg(all(
         feature = "fastbin",
         feature = "bench-internals",

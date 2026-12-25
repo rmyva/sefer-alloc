@@ -20,6 +20,15 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### A refused Large request collects remotely freed Small segments, task #685 (2026-12-25)
+
+- [fix] When the OS or the segment table refused a Large request, the heap
+  drained only the Large blocks other threads had freed, so whole Small
+  segments emptied by other threads stayed mapped and the request returned
+  null. The refusal now collects everything published to the heap, gives the
+  retained memory back and retries once; this includes a moving `realloc` of
+  an own block. Cost only on a refusal.
+
 ### The top block of every magazine in one array, task #634 (2026-12-25)
 
 - [perf(opt-in)] With `small-lane-batch` and without `hardened` (that is,
