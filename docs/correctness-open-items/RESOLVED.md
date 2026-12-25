@@ -22,6 +22,10 @@ same-day item-number-range split. The split reversed item 86's
 
 ## Recently resolved (closure trail — do not re-list as open)
 
+### `malloc-bench-rs` per-thread allocator instances — CLOSED (2026-12-25, task #675)
+
+- **Why closed:** one `Arc<A>` (`A: Sync`) per run replaces the instance per worker, so no block reaches a foreign instance; `crates/bench/malloc-bench-rs/tests/shared_instance.rs` pins it (CI result pending).
+
 ### 231 — CLOSED (2026-12-24, task #631)
 
 - **Why closed:** README "Honest limitations" says that interior cross-thread frees are dropped only with `misuse-checks` or `hardened`, and that `production` and `production-fast` let the owner meet the record later and abort the process on its own thread.
