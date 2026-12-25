@@ -360,7 +360,10 @@ impl HeapCore {
             self.drain_large_before_alloc();
         }
         let ptr = self.core.alloc(layout);
-        if ptr.is_null() && class.is_none() && self.collect_after_refusal() {
+        if ptr.is_null()
+            && class.is_none()
+            && self.collect_after_refusal(layout.size(), layout.align())
+        {
             return self.core.alloc(layout);
         }
         ptr
@@ -678,7 +681,7 @@ impl HeapCore {
         };
         // As in `alloc_large_without_magazine`.
         #[cfg(feature = "fastbin")]
-        if ptr.is_null() && self.collect_after_refusal() {
+        if ptr.is_null() && self.collect_after_refusal(size, align) {
             // SAFETY: the same (`size`, `align`) pair as above.
             #[allow(unsafe_code)]
             {

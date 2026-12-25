@@ -261,6 +261,10 @@ impl AllocCore {
         {
             return (core::ptr::null_mut(), true);
         }
+        // Unservable: keep the caches the refusal path would empty.
+        if !Self::release_can_help(size, align) {
+            return (core::ptr::null_mut(), true);
+        }
         // `dense-large-huge`: judge the watched block before anything moves.
         #[cfg(feature = "dense-large-huge")]
         {

@@ -255,7 +255,7 @@ impl HeapCore {
         // SAFETY: forwarded.
         let ptr = unsafe { self.core.alloc_large_move_leg(size, align) };
         #[cfg(feature = "fastbin")]
-        if ptr.is_null() && self.collect_after_refusal() {
+        if ptr.is_null() && self.collect_after_refusal(size, align) {
             // SAFETY: forwarded.
             return unsafe { self.core.alloc_large_move_leg(size, align) };
         }

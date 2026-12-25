@@ -2,6 +2,8 @@
 
 #[cfg(all(feature = "bench-internals", feature = "internals"))]
 use crate::alloc_core::fatal::fatal;
+#[cfg(feature = "fastbin")]
+use crate::alloc_core::AllocCore;
 use crate::registry::heap_core::HeapCore;
 
 impl HeapCore {
@@ -35,13 +37,14 @@ impl HeapCore {
     #[cfg(feature = "fastbin")]
     #[cold]
     #[inline(never)]
-    pub(crate) fn collect_after_refusal(&mut self) -> bool {
-        if self.drain_sidecar_ingress() == 0 {
-            return false;
-        }
+    pub(crate) fn collect_after_refusal(&mut self, size: usize, align: usize) -> bool {
+        let collected =
+            AllocCore::release_can_help(size, align) && self.drain_sidecar_ingress() != 0;
         #[cfg(feature = "alloc-decommit")]
-        self.core.release_retention_after_drain();
-        true
+        if collected {
+            self.core.release_retention_after_drain();
+        }
+        collected
     }
 
     #[cfg(all(
