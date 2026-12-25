@@ -3294,6 +3294,13 @@ stays as an `[L]` revisit item; no runtime change shipped for it. Evidence:
    > - **Next trigger:** none for K6. Method note: a probe A/B must carry a control shape that does not execute the changed code; its shift is the noise floor (also the likely cause of the bulk64 null-copy artifact in items 125/127).
    > - **Evidence:** docs/perf/G1_IDEAS.md §7, docs/perf/g1_pmu/k6/ (raw perf stat logs aligned/unaligned, compare tables and CSVs, `fe_pair.sh`, `build_only.sh`, patch).
 
+175. **[L] P691 — Ir rise of the two 256 KiB cells under `free-lane-own-bank`: a `bench-internals`-only lookup path, not fixed.** (Filed 2026-12-25, task #638.)
+   > **Current state**
+   > - **Status:** not fixed (recommended: do not fix); the cause is found by reading the code, the per-function split is not measured.
+   > - **Current verdict (arithmetic on `P676_IAI_summary.csv`):** `multiseg_cold_256k` +2,618 (LTO) / +5,723 (no LTO), `seg_cycle_decommit_256k` +8,066 / +17,351. The 256 KiB class parks one block (`FREE_PARK_CAP` 1), so every free after the first flushes the evicted block, 66 and 198 flushes (counted by reading): 40 / 41 Ir per flush (LTO), 87 / 88 (no LTO). Cause: the iai gate builds with `bench-internals`, where the flush resolves the root with `canonical_base_of` (memo, `own_cache`, hash probe; no bank step). The former lane armed memo and `own_cache` on its second and third chances; the bank lane writes neither, so (inferred) each such flush now misses both and pays `hash_find` plus the miss diagnostics. A build without `bench-internals` uses `canonical_base_of_flush`, which asks the bank right after the memo: it does not take this path, and its price per flush is a memo miss and one bank read (not measured).
+   > - **Next trigger:** a time or Ir measurement of a build without `bench-internals` shows a flush-bound slowdown from the feature, or the per-function probe `p691/` does not put the rise in the flush lookup.
+   > - **Evidence:** docs/perf/P676_IAI_summary.csv, docs/perf/p691/ (probe workflow and diff script, not run), `flush_class_internal` in `alloc_core_small_magazine.rs`, `canonical_base_of` / `canonical_base_of_flush` in `sefer-segment`.
+
 ## Recently resolved (closure trail — do not re-list as open)
 
 - **Items 5 and 11 (task #636) — R10-4 run-origin oracle and R11-3 joint sweep: CLOSED 2026-12-25:** both waited only for `medium-classes-wide`, which was removed. Full cards: `docs/perf/OPEN_ITEMS_ARCHIVE.md` § "Items 5 and 11 — closed 2026-12-25 (task #636)".
