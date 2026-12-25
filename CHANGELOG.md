@@ -20,6 +20,12 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### malloc-bench-rs: one allocator instance per run, task #675 (2026-12-25)
+
+- [fix] Every worker built its own allocator instance, and a handed-off block was freed by another one. With per-instance state that broke the `GlobalAlloc::dealloc` contract from safe code. The factory is now called once per run and the instance is shared (`Arc<A>`). The workload loop is unchanged: it gets a `&A`, which now points at the shared instance.
+- Breaking for `malloc-bench-rs`: `run`, `run_with`, `sweep`, `sweep_with` and the `run_report` functions require `A: Sync`. State inside the allocator is now contended between workers.
+- [test] `crates/bench/malloc-bench-rs/tests/shared_instance.rs`.
+
 ### The top block of every magazine in one array, task #634 (2026-12-25)
 
 - [perf(opt-in)] With `small-lane-batch` and without `hardened` (that is,
