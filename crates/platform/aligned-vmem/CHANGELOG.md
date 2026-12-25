@@ -8,6 +8,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- `mmap`'s offset argument was declared 32-bit on `ohos`, riscv32 glibc, x32 and AArch64 ILP32 Linux, where the C library takes 64 bits; on OpenHarmony/ARM this can make every reservation fail with `EINVAL` (derived from the ABI, not run there).
 - Checked release validation now matches the release/raw-adoption geometry contract without reserve's `len + align` bound. Release fault-hook state uses the existing mutex pattern, and a separate backend-result surrogate covers error classification without claiming a kernel refusal.
 
 ### Added

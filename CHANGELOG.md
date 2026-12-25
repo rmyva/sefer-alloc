@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### OS layer: small fixes, tasks #678 and #680 (2026-12-25)
+
+- [fix] `aligned-vmem` declares `mmap`'s offset as 64-bit on `ohos`, riscv32, x32 and AArch64 ILP32 Linux.
+
 ### The top block of every magazine in one array, task #634 (2026-12-25)
 
 - [perf(opt-in)] With `small-lane-batch` and without `hardened` (that is,
