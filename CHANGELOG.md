@@ -24,7 +24,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 - [fix] A refused allocation is retried after the pass over the heaps of exited
   threads only if a mapping was released, not merely because a heap was
-  visited. A request past `2^48` bytes of size plus alignment (32-bit: past
+  visited (with `large-region` a visited heap is still enough). A request past `2^48` bytes of size plus alignment (32-bit: past
   `isize::MAX`), which covers a `realloc` to an invalid size, is refused without
   emptying the Large cache or the small pool and without that pass.
 

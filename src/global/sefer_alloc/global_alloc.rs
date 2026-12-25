@@ -61,7 +61,7 @@ fn alloc_via_fallback(sefer: &SeferAlloc, layout: Layout) -> *mut u8 {
 
 /// Cold refusal path: one maintenance pass over the heaps of exited threads,
 /// so memory other threads freed there goes back to the OS before the single
-/// retry. `true`: a mapping was released, by this pass or meanwhile. No pass
+/// retry. `true`: memory was released, or may have been. No pass
 /// for a request no release can serve.
 ///
 /// The caller holds no allocator lock (the fallback closure has returned). The
@@ -77,8 +77,11 @@ fn reclaim_exited_heaps(size: usize, align: usize) -> bool {
     }
     let released = AllocCore::segments_released_total();
     let mut cursor = 0;
-    crate::registry::HeapRegistry::maintenance_pass(&mut cursor, usize::MAX);
+    let visited = crate::registry::HeapRegistry::maintenance_pass(&mut cursor, usize::MAX);
+    // A region gives pages back without a released mapping, and no process-wide
+    // counter shows that: with regions a visited heap is enough for the retry.
     AllocCore::segments_released_total() != released
+        || (cfg!(feature = "large-region") && visited != 0)
 }
 
 /// Cold continuation of a null `alloc` / `alloc_zeroed` of an own heap.

@@ -62,7 +62,10 @@ fn free_from_here(blocks: Vec<usize>) {
 fn a_refusal_releases_and_retries_only_when_that_can_help() {
     an_unservable_request_keeps_the_large_cache();
     unservable_and_invalid_sizes_run_no_maintenance();
-    a_pass_that_releases_nothing_gives_no_retry();
+    // With regions a visited heap always gives the retry.
+    if !cfg!(feature = "large-region") {
+        a_pass_that_releases_nothing_gives_no_retry();
+    }
 }
 
 /// Red without the early refusal in `alloc_large`: the cache is emptied.
