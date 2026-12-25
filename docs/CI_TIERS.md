@@ -296,7 +296,7 @@ assumptions; an omitted or stale attribution can limit what the selector knows.
 
 ### Test selection (CI-T1 stage 3)
 
-Job `select-tests` (group `fast`) downloads the maps of the latest successful `test-impact-map` run on `main`
+Job `select-tests` (group `fast`) downloads the maps of the latest successful scheduled `test-impact-map` run on `main`, of an ancestor commit,
 and runs `node scripts/select-tests.mjs select` over the diff (`--base`/`--head` as in `changes`). It never
 fails: a missing map, a failed download or selector error yields `all`. The selection is written to the step
 summary and to the artifact `test-selection`. Rules are conservative for paths the selector cannot attribute:
@@ -493,8 +493,10 @@ disk; the `stages` field uses the same whitelist (comma-separated, no
 duplicates). An invalid or missing `.github/gate-run.json` is a red check with
 an `::error::` message in the log. All runners are GitHub-hosted
 `ubuntu-24.04` machines — nothing here runs self-hosted. The `gate-run` label
-can only be added by a user with triage/write access to the repository, so a
-run cannot be triggered from a fork without a maintainer's participation.
+can only be added by a user with triage/write access to the repository. The
+label is a convenience switch, not an access control: these workflows use no
+secrets and a read-only token, and runs from forks are governed by the
+repository's approval setting for outside contributors.
 
 What you see: a "r20 gate runner" check on the PR, a step summary with the
 environment, `verdict.txt` and (for the prf01 sidecar runner) the acceptance
