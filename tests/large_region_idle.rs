@@ -1,5 +1,6 @@
 //! `large-region`: idle memory, purge, share, trim and drop (P654 design
-//! sections 2.6 and 2.8). Regions exist on 64-bit Linux only.
+//! sections 2.6 and 2.8). Regions exist on 64-bit
+//! Linux and Windows.
 #![cfg(all(
     feature = "large-region",
     feature = "alloc-global",
@@ -7,7 +8,7 @@
     feature = "bench-internals",
     not(feature = "hardened"),
     not(feature = "numa-aware"),
-    target_os = "linux",
+    any(target_os = "linux", windows),
     target_pointer_width = "64",
     not(miri)
 ))]
@@ -71,6 +72,46 @@ fn a_purge_spares_every_page_with_a_live_slot() {
         .iter()
         .all(|&x| x == 0x5A));
     free(&mut core, b, MIB + MIB / 4);
+}
+
+/// Rejects: a purge that decommits (the next write then faults on Windows), and
+/// a run on purged pages reported as fresh zeroed memory.
+#[test]
+fn a_purged_run_is_written_read_and_zeroed_again() {
+    const SIZE: usize = 4 * MIB;
+    let mut core = core(LargeRegionConfig::new().idle_bytes(0));
+    // Keeps the region mapped.
+    let keep = alloc(&mut core, MIB + MIB / 4);
+    let a = alloc(&mut core, SIZE);
+    // SAFETY: a live block of `SIZE` bytes.
+    unsafe { a.write_bytes(0xAB, SIZE) };
+    free(&mut core, a, SIZE);
+    for round in 1..=3 {
+        let purged = core.dbg_large_region().purged_bytes;
+        assert_eq!(purged, round * 4 * MIB as u64);
+        let z = core.alloc_zeroed(layout(SIZE));
+        assert_eq!(z, a, "the purged pages are reused");
+        // SAFETY: a live zeroed block of `SIZE` bytes.
+        assert!(unsafe { core::slice::from_raw_parts(z, SIZE) }
+            .iter()
+            .all(|&x| x == 0));
+        // SAFETY: as above.
+        unsafe { z.write_bytes(0xAB, SIZE) };
+        // SAFETY: as above, just written.
+        assert!(unsafe { core::slice::from_raw_parts(z, SIZE) }
+            .iter()
+            .all(|&x| x == 0xAB));
+        free(&mut core, z, SIZE);
+    }
+    let p = alloc(&mut core, SIZE);
+    assert_eq!(p, a);
+    // SAFETY: a live block of `SIZE` bytes, written before it is read.
+    unsafe {
+        p.write_bytes(0x3C, SIZE);
+        assert_eq!(p.add(SIZE - 1).read(), 0x3C);
+    }
+    free(&mut core, p, SIZE);
+    free(&mut core, keep, MIB + MIB / 4);
 }
 
 /// Rejects: pages marked clean although the system refused the purge.

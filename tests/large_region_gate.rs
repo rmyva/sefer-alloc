@@ -1,6 +1,6 @@
 //! `large-region`, mode `Auto`: the density gate in front of the regions (P654
 //! design sections 2.6 and 2.7). The heap cases need 64-bit Linux with THP
-//! `madvise`; elsewhere the gate must stay shut.
+//! `madvise`, or 64-bit Windows with `windows-large-64k-pages`.
 #![cfg(all(feature = "large-region", feature = "internals"))]
 
 use sefer_alloc::alloc_core::dense_large_gate::DenseLargeGate;
@@ -81,7 +81,7 @@ fn a_close_is_reported_and_a_new_owner_starts_quiet() {
     feature = "bench-internals",
     not(feature = "hardened"),
     not(feature = "numa-aware"),
-    target_os = "linux",
+    any(target_os = "linux", windows),
     target_pointer_width = "64",
     not(miri)
 ))]
@@ -104,6 +104,13 @@ mod heap {
         SERIAL.lock().unwrap_or_else(|p| p.into_inner())
     }
 
+    /// Windows: the gate is eligible with its 64 KiB page feature.
+    #[cfg(windows)]
+    fn host_madvises() -> bool {
+        cfg!(feature = "windows-large-64k-pages")
+    }
+
+    #[cfg(not(windows))]
     fn host_madvises() -> bool {
         let on = std::fs::read_to_string("/sys/kernel/mm/transparent_hugepage/enabled")
             .is_ok_and(|s| s.contains("[madvise]"));
@@ -194,9 +201,14 @@ mod heap {
     /// call, and one that stops after the first slice.
     #[test]
     fn an_opening_gate_flushes_a_large_cache_in_slices() {
-        /// Too large to be judged; each takes a 12 MiB span, six take 72 MiB.
+        /// Too large to be judged; each takes a 12 MiB span (10 MiB under
+        /// `windows-large-spans`).
         const SPARE: usize = 9 * MIB;
-        const SPAN: usize = 12 * MIB;
+        const SPAN: usize = if cfg!(all(windows, feature = "windows-large-spans")) {
+            10 * MIB
+        } else {
+            12 * MIB
+        };
         const SLICE: usize = 16 * MIB;
         let _serial = serial();
         if !host_madvises() {

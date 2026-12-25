@@ -1,12 +1,12 @@
 //! `large-region`: runs of a shared region through `AllocCore` (P654 design
-//! sections 2.2 to 2.4). Regions exist on 64-bit Linux only.
+//! sections 2.2 to 2.4). Regions exist on 64-bit Linux and Windows.
 #![cfg(all(
     feature = "large-region",
     feature = "internals",
     feature = "bench-internals",
     not(feature = "hardened"),
     not(feature = "numa-aware"),
-    target_os = "linux",
+    any(target_os = "linux", windows),
     target_pointer_width = "64"
 ))]
 

@@ -1,5 +1,5 @@
 //! `large-region`: foreign free and realloc of region runs (P654 design
-//! section 2.4). Regions exist on 64-bit Linux only.
+//! section 2.4). Regions exist on 64-bit Linux and Windows.
 #![cfg(all(
     feature = "large-region",
     feature = "alloc-global",
@@ -7,7 +7,7 @@
     feature = "bench-internals",
     not(feature = "hardened"),
     not(feature = "numa-aware"),
-    target_os = "linux",
+    any(target_os = "linux", windows),
     target_pointer_width = "64"
 ))]
 

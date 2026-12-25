@@ -37,12 +37,19 @@ fn serial() -> MutexGuard<'static, ()> {
     SERIAL.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+/// Regions off: an open gate would send the blocks there instead of to their
+/// own mappings.
 fn config(decommit: CachedPayloadDecommit) -> LargeCacheConfig {
-    LargeCacheConfig::new(decommit)
+    let config = LargeCacheConfig::new(decommit);
+    #[cfg(feature = "large-region")]
+    let config = config.large_region(
+        sefer_alloc::LargeRegionConfig::new().mode(sefer_alloc::LargeRegionMode::Off),
+    );
+    config
 }
 
 fn core() -> AllocCore {
-    AllocCore::new(CachedPayloadDecommit::Keep).expect("primordial")
+    AllocCore::new_with_config(config(CachedPayloadDecommit::Keep)).expect("primordial")
 }
 
 fn large_reservations() -> u64 {

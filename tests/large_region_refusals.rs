@@ -7,7 +7,7 @@
     feature = "bench-internals",
     not(feature = "hardened"),
     not(feature = "numa-aware"),
-    target_os = "linux",
+    any(target_os = "linux", windows),
     target_pointer_width = "64",
     not(miri)
 ))]
@@ -119,7 +119,7 @@ fn a_refusal_unmaps_the_empty_region() {
 }
 
 /// Address space of the process, in bytes.
-#[cfg(feature = "lazy-commit-fault-injection")]
+#[cfg(all(target_os = "linux", feature = "lazy-commit-fault-injection"))]
 fn address_space() -> usize {
     let statm = std::fs::read_to_string("/proc/self/statm").expect("statm");
     let pages: usize = statm.split_whitespace().next().unwrap().parse().unwrap();
@@ -127,8 +127,9 @@ fn address_space() -> usize {
 }
 
 /// A refused huge-page advice turns regions off for the heap. Rejects: the
-/// fresh mapping kept (not released), or a run carved from it.
-#[cfg(feature = "lazy-commit-fault-injection")]
+/// fresh mapping kept (not released), or a run carved from it. Windows regions
+/// take no advice.
+#[cfg(all(target_os = "linux", feature = "lazy-commit-fault-injection"))]
 #[test]
 fn a_refused_advice_releases_the_mapping() {
     // Above what other threads of the test program map meanwhile.
@@ -160,6 +161,29 @@ fn a_refused_advice_releases_the_mapping() {
     assert_eq!(core.dbg_large_region().regions, 0, "asked again");
     free(&mut core, p);
     free(&mut core, q);
+}
+
+/// Rejects: a Windows region on ordinary pages although 64 KiB pages are on,
+/// one on them although the config forbids them, and huge-page advice asked of
+/// Windows (the region is then refused).
+#[cfg(all(windows, feature = "windows-large-64k-pages"))]
+#[test]
+fn a_region_takes_64k_pages_unless_the_config_forbids_them() {
+    let _serial = serial();
+    assert!(aligned_vmem::windows_64k_pages_available(), "precondition");
+    for (config, wide) in [
+        (config(REGION), 1),
+        (config(REGION).windows_64k_pages_after_segments(0), 0),
+    ] {
+        let mut core = AllocCore::new_with_config(config).expect("primordial");
+        let before = aligned_vmem::windows_64k_page_reservations();
+        let p = alloc(&mut core);
+        assert_eq!(aligned_vmem::windows_64k_page_reservations() - before, wide);
+        let stats = core.dbg_large_region();
+        assert_eq!((stats.regions, stats.runs_carved), (1, 1), "{stats:?}");
+        assert!(!stats.advice_refused, "{stats:?}");
+        free(&mut core, p);
+    }
 }
 
 static ALLOC: SeferAlloc = SeferAlloc::with_config(config(4 * REGION));

@@ -8,7 +8,7 @@
     feature = "bench-internals",
     not(feature = "hardened"),
     not(feature = "numa-aware"),
-    target_os = "linux",
+    any(target_os = "linux", windows),
     target_pointer_width = "64",
     not(miri)
 ))]
@@ -28,6 +28,13 @@ const LEFT: usize = 6;
 /// The default config.
 static ALLOC: SeferAlloc = SeferAlloc::new(CachedPayloadDecommit::Keep);
 
+/// Windows: the gate is eligible with its 64 KiB page feature.
+#[cfg(windows)]
+fn host_madvises() -> bool {
+    cfg!(feature = "windows-large-64k-pages")
+}
+
+#[cfg(not(windows))]
 fn host_madvises() -> bool {
     let on = std::fs::read_to_string("/sys/kernel/mm/transparent_hugepage/enabled")
         .is_ok_and(|s| s.contains("[madvise]"));

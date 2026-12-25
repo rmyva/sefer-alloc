@@ -98,8 +98,14 @@ mod native {
         Layout::from_size_align(bytes, 16).expect("layout")
     }
 
+    /// Regions off: densely written blocks would move into them.
     fn core() -> AllocCore {
-        AllocCore::new(sefer_alloc::CachedPayloadDecommit::Keep).expect("core")
+        let config = sefer_alloc::LargeCacheConfig::new(sefer_alloc::CachedPayloadDecommit::Keep);
+        #[cfg(feature = "large-region")]
+        let config = config.large_region(
+            sefer_alloc::LargeRegionConfig::new().mode(sefer_alloc::LargeRegionMode::Off),
+        );
+        AllocCore::new_with_config(config).expect("core")
     }
 
     fn base_of(p: *mut u8) -> usize {

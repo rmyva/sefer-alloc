@@ -174,13 +174,13 @@ fn budget_and_release_bound_the_idle_memory() {
 }
 
 /// Rejects: the region values left out of the live-config comparison, so a
-/// differing later config of a heap slot is not counted. 64-bit Linux only:
-/// elsewhere regions are off under every config.
+/// differing later config of a heap slot is not counted. 64-bit Linux and
+/// Windows only: elsewhere regions are off under every config.
 #[cfg(all(
     feature = "alloc-global",
     not(feature = "hardened"),
     not(feature = "numa-aware"),
-    target_os = "linux",
+    any(target_os = "linux", windows),
     target_pointer_width = "64"
 ))]
 #[test]
