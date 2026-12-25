@@ -101,6 +101,8 @@ pub(in crate::alloc_core) struct LargeRegionSet {
     pub(super) purge_refused: u64,
     pub(super) map_refused: u64,
     pub(super) share_refused: u64,
+    /// Windows: recommits the system refused.
+    pub(super) commit_refused: u64,
     /// Owns this sidecar.
     pub(super) token: Option<AccountedSidecar>,
 }

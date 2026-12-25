@@ -33,6 +33,9 @@ const CHECK_PATIENCE: u8 = 64;
 const OPENED: u8 = 1;
 #[cfg(feature = "large-region")]
 const CLOSED: u8 = 2;
+/// Windows: the heap has moved a Large block by `realloc`; stays set.
+#[cfg(all(feature = "large-region", windows, feature = "windows-large-spans"))]
+const MOVED: u8 = 4;
 
 /// Dense blocks that open the gate.
 const OPEN_AFTER: u8 = 2;
@@ -83,7 +86,7 @@ pub struct DenseLargeGate {
     /// Blocks routed past a due check.
     #[cfg(feature = "large-region")]
     due_wait: u8,
-    /// `OPENED | CLOSED`. A byte, so that the gate keeps its size.
+    /// `OPENED | CLOSED | MOVED`. A byte, so that the gate keeps its size.
     #[cfg(feature = "large-region")]
     events: u8,
 }
@@ -168,6 +171,16 @@ impl DenseLargeGate {
             self.set_eligible(supported);
         }
         self.eligible == Some(true)
+    }
+
+    #[cfg(all(feature = "large-region", windows, feature = "windows-large-spans"))]
+    pub(in crate::alloc_core) fn note_realloc_move(&mut self) {
+        self.events |= MOVED;
+    }
+
+    #[cfg(all(feature = "large-region", windows, feature = "windows-large-spans"))]
+    pub(in crate::alloc_core) fn saw_realloc_move(&self) -> bool {
+        self.events & MOVED != 0
     }
 
     /// `large-region`: `false` once an explicit setting or the platform ruled

@@ -22,7 +22,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ### Large regions on 64-bit Windows, task #637 (2026-12-25)
 
-- `large-region` (part of `production-fast`) now also works on 64-bit Windows: regions of 256 MiB are committed whole, on 64 KiB pages with `windows-large-64k-pages`, without huge-page advice, and idle pages are discarded (`aligned_vmem::try_discard`), not decommitted. In a dense heap a block up to `max_block_bytes` takes a region run instead of its own `windows-large-spans` mapping, so a growing `realloc` there has no spare capacity. Commit charge rises by whole regions. `production` and Linux are unchanged. A trial: judged by page-fault counts first (`docs/perf/P688_WINDOWS_REGION_COUNTS_PREREG.md`).
+- `large-region` (part of `production-fast`) now also works on 64-bit Windows: regions of 256 MiB are committed whole, on 64 KiB pages with `windows-large-64k-pages`, without huge-page advice; idle pages are decommitted and committed again before a run covers them, at most 16 MiB returned by one free. In a dense heap a new block up to `max_block_bytes` takes a region run instead of its own `windows-large-spans` mapping; the destination of a moving `realloc` still takes that mapping, with its room to grow, and once a heap has moved one, its Large cache keeps such spans. Commit charge rises by whole regions and falls when idle pages are returned. `production` and Linux are unchanged. A trial: judged by page-fault counts first (`docs/perf/P688_WINDOWS_REGION_COUNTS_PREREG.md`).
 
 ### free-lane-own-bank joins production, task #623 (2026-12-25)
 

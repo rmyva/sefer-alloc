@@ -2,15 +2,11 @@
 //! purge, trim and teardown. Memory always leaves before its share.
 
 use super::large_region_set::{LargeRegionSet, PAGE_BYTES};
+#[cfg(windows)]
+use super::RunMap;
 use crate::alloc_core::alloc_core::{release_large_mapping, AllocCore};
 use crate::alloc_core::config::policy::large_thp_runtime::PeakRetentionBudget;
 use crate::alloc_core::large_cache_config::large_region::LargeRegionMode;
-// Idle pages are reused without a recommit: on Windows a decommit would make
-// the next access fault, so their contents are discarded instead.
-#[cfg(not(windows))]
-use aligned_vmem::try_decommit as release_idle;
-#[cfg(windows)]
-use aligned_vmem::try_discard as release_idle;
 
 /// Region calls between two clock reads.
 const TICK_STRIDE: u32 = 64;
@@ -147,7 +143,12 @@ impl AllocCore {
         }
         // A limit that fell does not empty the regions in one call; two of the
         // largest blocks per free still catch up with the frees.
+        #[cfg(not(windows))]
         let slice = PURGE_SLICE_BYTES.max(2 * self.region.config.get().max_block_bytes());
+        // A Windows decommit of written pages costs time: one slice per call
+        // (P669's bound); later calls catch up.
+        #[cfg(windows)]
+        let slice = PURGE_SLICE_BYTES;
         let limit = limit.max(idle.saturating_sub(slice));
         let before = set.seq;
         let freed = self.region_purge(limit, before);
@@ -183,15 +184,24 @@ impl AllocCore {
                 end += 1;
             }
             let pages = end - first;
-            // SAFETY: the range is inside this core's mapped, committed region
-            // and no slot of these pages is live, so no reference into it
-            // exists; the next run there writes before it reads.
-            let outcome =
-                unsafe { release_idle(region.base, first * PAGE_BYTES, end * PAGE_BYTES) };
-            let confirmed =
-                !set.refuse_purge && matches!(outcome, Ok(aligned_vmem::DecommitOutcome::Advised));
+            // SAFETY: the range is inside this core's mapped region and no slot
+            // of these pages is live, so no reference into it exists. On
+            // Windows `region_commit` commits them again before the next run.
+            let confirmed = !set.refuse_purge
+                && matches!(
+                    unsafe {
+                        aligned_vmem::try_decommit(
+                            region.base,
+                            first * PAGE_BYTES,
+                            end * PAGE_BYTES,
+                        )
+                    },
+                    Ok(aligned_vmem::DecommitOutcome::Advised)
+                );
             if confirmed {
                 let region = &mut set.regions[index];
+                #[cfg(windows)]
+                region.set_decommitted(first..end, true);
                 for page in first..end {
                     region.map.clean_page(page);
                 }
@@ -205,6 +215,45 @@ impl AllocCore {
             }
         }
         freed
+    }
+
+    /// Commit again what a purge decommitted under the free run of `slots` at
+    /// `slot`, whole pages, adjacent ones in one call. `false`: the system
+    /// refused; pages committed before that stay committed and recorded so.
+    #[cfg(windows)]
+    #[inline(never)]
+    #[allow(unsafe_code)] // the commit call on this core's own region.
+    pub(super) fn region_commit(&mut self, index: usize, slot: usize, slots: usize) -> bool {
+        // SAFETY: no other reference is live here.
+        let Some(set) = (unsafe { self.region_set_mut() }) else {
+            return false;
+        };
+        let region = &mut set.regions[index];
+        let mut page = slot / RunMap::PAGE_SLOTS;
+        let last = (slot + slots).div_ceil(RunMap::PAGE_SLOTS);
+        while page < last {
+            if !region.is_decommitted(page) {
+                page += 1;
+                continue;
+            }
+            let mut end = page + 1;
+            while end < last && region.is_decommitted(end) {
+                end += 1;
+            }
+            // SAFETY: whole pages inside this core's mapped region; a
+            // decommitted page holds no live slot.
+            let committed = unsafe {
+                aligned_vmem::commit_range(region.base, page * PAGE_BYTES, end * PAGE_BYTES)
+            };
+            if !committed {
+                set.commit_refused += 1;
+                set.overflow = true;
+                return false;
+            }
+            region.set_decommitted(page..end, false);
+            page = end;
+        }
+        true
     }
 
     /// Return the share above the idle bytes that still need it.
@@ -348,6 +397,7 @@ impl AllocCore {
             purged_bytes: set.map_or(0, |s| s.purged_bytes),
             purge_refused: set.map_or(0, |s| s.purge_refused),
             map_refused: set.map_or(0, |s| s.map_refused),
+            commit_refused: set.map_or(0, |s| s.commit_refused),
             share_refused: set.map_or(0, |s| s.share_refused),
             share_blocked: set.is_some_and(|s| s.share_blocked),
             gate: self.dense_gate.stats(),

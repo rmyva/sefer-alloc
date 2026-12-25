@@ -10,6 +10,7 @@ use crate::alloc_core::large::reservation_state::LargeReservationState;
 use crate::alloc_core::large_cache_config::large_region::{LargeRegionMode, ResolvedLargeRegion};
 use crate::alloc_core::large_cache_config::LargeCacheConfig;
 use crate::alloc_core::node::Node;
+use crate::alloc_core::policy::large_thp_runtime::ReservationOrigin;
 use crate::alloc_core::segment_header::{SegmentHeader, SegmentMeta};
 
 /// Offset of the payload from the run's root.
@@ -81,7 +82,17 @@ impl AllocCore {
         &mut self,
         size: usize,
         align: usize,
+        origin: ReservationOrigin,
     ) -> Result<*mut u8, bool> {
+        // Windows: a moving `realloc` keeps its `windows-large-spans` mapping,
+        // which has room to grow; a run has none.
+        #[cfg(all(windows, feature = "windows-large-spans"))]
+        if origin == ReservationOrigin::ReallocMove {
+            self.dense_gate.note_realloc_move();
+            return Err(false);
+        }
+        #[cfg(not(all(windows, feature = "windows-large-spans")))]
+        let _ = origin;
         // `Off` has a block limit of zero.
         if align > HEADER_BYTES || size > self.region.config.get().max_block_bytes() {
             return Err(false);
@@ -149,6 +160,11 @@ impl AllocCore {
     /// one slice per call. `true` once none is left.
     #[cold]
     fn flush_large_cache_for_regions(&mut self) -> bool {
+        // Windows: cached spans serve the moving `realloc`, which takes no run.
+        #[cfg(all(windows, feature = "windows-large-spans"))]
+        if self.dense_gate.saw_realloc_move() {
+            return true;
+        }
         let replaced = self.region.config.get().max_block_bytes();
         let mut released = 0;
         while released < DECAY_SLICE_BYTES {
@@ -182,6 +198,10 @@ impl AllocCore {
     #[inline(never)]
     #[allow(unsafe_code)] // owner-only sidecar read.
     fn region_replaces(&self, usable: usize) -> bool {
+        #[cfg(all(windows, feature = "windows-large-spans"))]
+        if self.dense_gate.saw_realloc_move() {
+            return false;
+        }
         self.region.config.get().mode() == LargeRegionMode::Auto
             && usable <= self.region.config.get().max_block_bytes()
             && huge_page_policy_untouched()
@@ -216,6 +236,11 @@ impl AllocCore {
                 unsafe { &*self.region.set }.best_fit(slots)?
             }
         };
+        // Before any byte of the run is written.
+        #[cfg(windows)]
+        if !self.region_commit(index, slot, slots) {
+            return None;
+        }
         // SAFETY: as above.
         let set = unsafe { &mut *self.region.set };
         let region_end = set.regions[index].base.addr() + self.region.config.get().region_bytes();
@@ -322,6 +347,10 @@ impl AllocCore {
         region.reservation = reservation;
         region.reservation_len = reservation_len;
         region.map.reset(bytes / RunMap::SLOT_BYTES);
+        #[cfg(windows)]
+        {
+            region.decommitted = [0; _];
+        }
         set.used = set.used.max(index + 1);
         set.mapped += 1;
         set.regions_created += 1;

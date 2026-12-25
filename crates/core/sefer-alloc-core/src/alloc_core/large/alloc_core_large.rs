@@ -278,7 +278,7 @@ impl AllocCore {
         // `large-region`: a run of a shared region; its memory is recycled, so
         // the caller zeroes it.
         #[cfg(feature = "large-region")]
-        let gate_check = match self.region_alloc(size, align) {
+        let gate_check = match self.region_alloc(size, align, origin) {
             Ok(run) => return (run, false),
             Err(check) => check,
         };

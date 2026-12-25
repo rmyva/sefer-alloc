@@ -31,6 +31,9 @@ pub struct LargeRegionStats {
     pub purge_refused: u64,
     /// Region mappings the system refused.
     pub map_refused: u64,
+    /// Windows: blocks that went to their own mapping because the system
+    /// refused to commit returned pages again.
+    pub commit_refused: u64,
     /// Share requests the budget refused.
     pub share_refused: u64,
     /// `Auto`: new blocks take today's path until the next decay step, because

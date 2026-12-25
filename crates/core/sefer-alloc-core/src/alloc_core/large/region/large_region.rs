@@ -14,9 +14,30 @@ pub(super) struct LargeRegion {
     pub(super) map: RunMap,
     /// Free sequence number of the last run that left each page idle.
     pub(super) stamp: [u64; PAGES],
+    /// Windows: pages a purge decommitted, one bit each; a run over one
+    /// commits it first.
+    #[cfg(windows)]
+    pub(super) decommitted: [u64; PAGES / 64],
 }
 
 impl LargeRegion {
+    #[cfg(windows)]
+    pub(super) fn is_decommitted(&self, page: usize) -> bool {
+        self.decommitted[page / 64] & (1 << (page % 64)) != 0
+    }
+
+    #[cfg(windows)]
+    pub(super) fn set_decommitted(&mut self, pages: core::ops::Range<usize>, out: bool) {
+        for page in pages {
+            let bit = 1 << (page % 64);
+            if out {
+                self.decommitted[page / 64] |= bit;
+            } else {
+                self.decommitted[page / 64] &= !bit;
+            }
+        }
+    }
+
     pub(super) fn is_mapped(&self) -> bool {
         !self.base.is_null()
     }
