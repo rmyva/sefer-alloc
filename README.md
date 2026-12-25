@@ -2946,6 +2946,17 @@ cargo run --release --example rss_probe --features "alloc-global alloc-xthread a
 
 ---
 
+### When the OS refuses memory
+
+Before `alloc`, `alloc_zeroed` or `realloc` returns null, the heap gives back
+what it holds (the Large cache, the pooled segments), collects what other
+threads freed into it, does the same for the heaps of exited threads, and
+retries if that can have helped. The memory of a live, idle thread stays with
+it. A request no release can serve (size plus alignment over `2^48` bytes, on
+32-bit over `isize::MAX`) returns null and leaves every cache as it was; a
+smaller request that the OS still cannot serve does empty them. On a panicking
+thread the heaps of exited threads are skipped.
+
 ## Process exit on Windows
 
 On Windows, `ExitProcess` terminates every other thread before the exiting thread runs its
