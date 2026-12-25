@@ -19,7 +19,7 @@
 //! prints its heap's counters after churn.
 
 use std::alloc::{GlobalAlloc, Layout};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Barrier, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -236,6 +236,9 @@ fn replace(r: &mut Rng, v: &mut [Block], ops: usize) {
     }
 }
 
+/// Longest single `dealloc` of any thread's final frees.
+static DRAIN_MAX_NS: AtomicU64 = AtomicU64::new(0);
+
 fn large_dense(r: &mut Rng, t: usize, d: Dense, phases: &Phases) {
     phases.pass();
     let mut v = Vec::new();
@@ -252,7 +255,11 @@ fn large_dense(r: &mut Rng, t: usize, d: Dense, phases: &Phases) {
     replace(r, &mut v, d.ops);
     phases.pass();
     heap_counters(t);
-    v.into_iter().for_each(give);
+    for b in v {
+        let start = Instant::now();
+        give(b);
+        DRAIN_MAX_NS.fetch_max(start.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    }
     phases.pass();
 }
 
@@ -435,11 +442,12 @@ fn main() {
         }
     });
     println!(
-        "{{\"mode\":\"{mode}\",\"threads\":{threads},\"heap_mib\":{},\"ops\":{},\"warm\":{},\"wall_us\":{},\"peak_mib\":{peak},\"peak_commit_mib\":{commit},\"idle_start_mib\":{before},\"idle_end_mib\":{after}{}}}",
+        "{{\"mode\":\"{mode}\",\"threads\":{threads},\"heap_mib\":{},\"ops\":{},\"warm\":{},\"wall_us\":{},\"peak_mib\":{peak},\"peak_commit_mib\":{commit},\"drain_max_us\":{},\"idle_start_mib\":{before},\"idle_end_mib\":{after}{}}}",
         dense.heap >> 20,
         dense.ops,
         dense.warm,
         wall.as_micros(),
+        DRAIN_MAX_NS.load(Ordering::Relaxed) / 1000,
         phases.json(),
     );
     process_counters();
