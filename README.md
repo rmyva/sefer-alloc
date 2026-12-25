@@ -3024,6 +3024,22 @@ docs only, no runtime code change): a full `pthread_atfork` handler that
 resets the fallback lock/`INIT_STATE`/route state and marks orphaned slots
 abandoned in the child — tracked in `docs/CORRECTNESS_OPEN_ITEMS.md`.
 
+## Signal handlers and real-time threads
+
+**Allocating or freeing in a signal handler is not supported.** The allocator
+is not async-signal-safe: a handler can interrupt its own thread inside the
+allocator. It can then wait for ever on a lock that this thread already holds
+(the route-directory shard locks, the fallback-heap lock, the metadata-pool
+locks on Linux), or enter the thread's heap again while the interrupted call
+is still changing it; nothing detects that second entry.
+
+**Real-time threads.** The allocator's locks are spin locks that yield after a
+short spin, without priority inheritance. A real-time thread that waits for a
+lock held by a lower-priority thread on the same CPU can starve the holder.
+Do not allocate or free on a hard real-time path.
+
+---
+
 ## MSRV
 
 **1.93.** Raised from 1.88 (2026-09-28): on rustc <= 1.92 std keeps its
