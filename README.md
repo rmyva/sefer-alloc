@@ -211,10 +211,10 @@ report is where the full raw numbers and methodology live.
 > rounded up to a whole number of 4 MiB `SEGMENT`s before the OS
 > reserve+commit — so a 260 KiB request reserves and commits 4 MiB
 > (~16× commit amplification).** On Windows the span is committed eagerly
-> (reserve then `MEM_COMMIT` — the commit happens at reservation time, not
-> on first touch; for Large this is the two-call path —
-> `VirtualAlloc(MEM_RESERVE)` of the aligned address space, then
-> `VirtualAlloc(MEM_COMMIT)` over the span — via `Segment::reserve`'s
+> (the commit happens at reservation time, not on first touch; for a fully
+> committed Large span this is a released over-reserve probe followed by one
+> reserve+commit call of exactly the span at the aligned address, with the
+> two-call reserve-then-commit path as the fallback — via `Segment::reserve`'s
 > 4 MiB-aligned `vmem::reserve_aligned`), so
 > this is real commit charge, not just reserved address space. Combined
 > with the 4095-live-Large cap (see the Honest limitations bullet), a
@@ -751,7 +751,8 @@ mandatory per config (no default) and per-heap first-claim-wins; a differing lat
 re-claimed with it (not on later calls of the fallback path).
 
 Under `mlockall(MCL_FUTURE)` every mapping is resident at once: address space reserved for later (4 MiB segments,
-regions, sidecars) counts in full, and a low `RLIMIT_MEMLOCK` makes reservations fail.
+regions, sidecars) counts in full, and a low `RLIMIT_MEMLOCK` makes reservations fail. Locked pages also cannot be
+decommitted (`madvise` answers `EINVAL`), so resident memory does not shrink.
 
 **Reading the settings back.** What a request resolved to is not always what was asked for (the pool is the
 minimum of two numbers; values are clamped, rounded or ignored on a recycled heap). With `bench-internals` +
@@ -2927,10 +2928,10 @@ cargo run --release --example rss_probe --features "alloc-global alloc-xthread a
   rounds it up to a whole number of 4 MiB `SEGMENT`s
   (`crates/core/sefer-alloc-core/src/alloc_core/platform/os.rs`) — a 260 KiB request therefore
   reserves and commits 4 MiB (~16× amplification), and on Windows the
-  span is committed eagerly (reserve then `MEM_COMMIT` — the commit
-  happens at reservation time, not on first touch; for Large this is
-  the two-call path — `VirtualAlloc(MEM_RESERVE)` of the aligned
-  address space, then `VirtualAlloc(MEM_COMMIT)` over the span — via
+  span is committed eagerly (the commit happens at reservation time, not
+  on first touch; for a fully committed Large span this is a released
+  over-reserve probe followed by one reserve+commit call of exactly the
+  span, with the two-call reserve-then-commit path as the fallback — via
   `Segment::reserve`'s 4 MiB-aligned `vmem::reserve_aligned`), so the
   rounded size is real commit
   charge, not merely address space. Together with the 4095-live-Large
