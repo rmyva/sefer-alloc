@@ -3033,10 +3033,12 @@ allocator. It can then wait for ever on a lock that this thread already holds
 locks on Linux), or enter the thread's heap again while the interrupted call
 is still changing it; nothing detects that second entry.
 
-**Real-time threads.** The allocator's locks are spin locks that yield after a
-short spin, without priority inheritance. A real-time thread that waits for a
-lock held by a lower-priority thread on the same CPU can starve the holder.
-Do not allocate or free on a hard real-time path.
+**Real-time threads.** The route-directory shard locks and the fallback-heap
+lock are spin locks that yield after a short spin, without priority
+inheritance: a real-time thread that waits for one of them, held by a
+lower-priority thread on the same CPU, can starve the holder. The metadata
+pools on Linux use `std` mutexes. Do not allocate or free on a hard real-time
+path.
 
 ---
 
