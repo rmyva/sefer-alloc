@@ -31,6 +31,7 @@ jobs:
           done
       - name: per-function difference
         run: |
+          set -o pipefail
           mkdir out
           for cell in multiseg_cold_256k seg_cycle_decommit_256k; do
             for side in base head; do

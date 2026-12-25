@@ -4,12 +4,16 @@ usage: python3 -I diff.py <base.txt> <head.txt>
 """
 import collections, re, sys
 
-ROW = re.compile(r'^\s*([\d,]+)\s+(?:\([^)]*\)\s+)?(\S+?):(.+?)(?:\s+\[[^\]]*\])?$')
+# The first event is Ir; the others (each `n (p%)`, `0` or `.`) are skipped.
+CELL = r'(?:[\d,]+(?:\s*\(\s*[\d.]+%\))?|\.)'
+ROW = re.compile(r'^\s*([\d,]+)(?:\s*\(\s*[\d.]+%\))?(?:\s+' + CELL + r')*\s+(\S+?):(.+?)(?:\s+\[[^\]]*\])?$')
 
 
 def read(path):
     out = collections.Counter()
     for line in open(path, encoding='utf-8', errors='replace'):
+        if line.startswith('-- Auto-annotated source'):
+            break
         m = ROW.match(line.rstrip('\n'))
         if m:
             file = m[2].rsplit('/', 1)[-1]
