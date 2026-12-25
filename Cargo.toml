@@ -564,7 +564,7 @@ production-fast = ["production", "small-lane-batch", "peak-retention", "dense-la
 dense-large-huge = ["alloc-global", "alloc-decommit", "sefer-alloc-core?/dense-large-huge", "sefer-registry?/dense-large-huge"]
 
 # Shared huge-page regions for Large blocks (task #589), mode `Auto` behind the
-# density gate by default; 64-bit Linux. Part of `production-fast`,
+# density gate by default; 64-bit Linux and Windows. Part of `production-fast`,
 # NOT of `production`. See docs/perf/P654_T3_RESULTS.md.
 large-region = ["dense-large-huge", "peak-retention", "sefer-policy?/large-region", "sefer-alloc-core?/large-region", "sefer-registry?/large-region", "sefer-segment?/large-region"]
 
