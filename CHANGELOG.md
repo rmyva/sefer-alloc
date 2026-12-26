@@ -25,12 +25,14 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 - [fix] Every worker built its own allocator instance, and a handed-off block was freed by another one. With per-instance state that broke the `GlobalAlloc::dealloc` contract from safe code. The factory is now called once per run and the instance is shared (`Arc<A>`). The workload loop is unchanged: it gets a `&A`, which now points at the shared instance.
 - Breaking for `malloc-bench-rs`: `run`, `run_with`, `sweep`, `sweep_with` and the `run_report` functions require `A: Sync`. State inside the allocator is now contended between workers.
 - [test] `crates/bench/malloc-bench-rs/tests/shared_instance.rs`.
+
 ### OS layer: small fixes, tasks #678 and #680 (2026-12-25)
 
 - [fix] `aligned-vmem` declares `mmap`'s offset as 64-bit on `ohos`, riscv32, x32 and AArch64 ILP32 Linux.
 - [fix] `aligned-vmem`: `decommit_lazy` falls back to `MADV_DONTNEED` after `EINVAL`; Windows quota and resource errors no longer switch the 64 KiB pages off; the huge-page mode is read without `std::fs`.
 - [fix] `numa-shim` remembers an `mbind` refusal with `EPERM` or `ENOSYS`, so `numa-aware` builds stop reserving, binding and releasing on every segment.
 - [docs] `SIGBUS` after a hugetlb decommit, the Windows reservation paths, `mlockall` and decommit.
+
 ### A refusal costs caches only when releasing can help, task #673 (2026-12-25)
 
 - [fix] A refused allocation is retried after the pass over the heaps of exited
@@ -54,6 +56,7 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
   null. The refusal now collects everything published to the heap, gives the
   retained memory back and retries once; this includes a moving `realloc` of
   an own block. Cost only on a refusal.
+
 ### Damaged segment header fields are caught, task #653 (2026-12-25)
 
 - [correctness fix] A header snapshot keeps the segment kind as a raw byte, so
