@@ -24,7 +24,8 @@
       "name": "core",
       "crates": [],
       "modules": [
-        "alloc_core.alloc_core"
+        "alloc_core.alloc_core",
+        "alloc_core.p660_diag"
       ]
     },
     {
