@@ -78,8 +78,12 @@ fn a_damaged_large_header_ends_the_process_on_free() {
         let out = run(field);
         let text = String::from_utf8_lossy(&out.stderr);
         assert!(!out.status.success(), "{field}: the free was accepted");
+        // With misuse checks a moved payload looks like an interior pointer first.
+        let seen_earlier = field == "payload_offset"
+            && cfg!(any(debug_assertions, feature = "misuse-checks"))
+            && text.contains("rejected a Large free of an interior pointer");
         assert!(
-            text.contains("large: corrupted block header"),
+            seen_earlier || text.contains("large: corrupted block header"),
             "{field}: {text}"
         );
     }
