@@ -1,0 +1,39 @@
+# Throwaway timing probe for task #698. Never merged.
+name: probe-p698
+on:
+  push:
+    branches: [p698-probe-20261227]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        features: [production, production-fast]
+        host: [1, 2, 3]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - run: cargo build --locked --release --features "${{ matrix.features }}" --example p698_probe
+      - run: |
+          echo "$PROCESSOR_IDENTIFIER"
+          for i in $(seq 1 15); do
+            for arm in sefer mimalloc raw3-320k aligned1-320k plain1-320k raw3-4m aligned1-4m; do
+              ./target/release/examples/p698_probe.exe "$arm"
+            done
+          done > rows.csv
+          python -X utf8 - <<'PY'
+          import collections, statistics
+          d = collections.defaultdict(list)
+          for l in open("rows.csv"):
+              a, p, ns, n = l.strip().split(",")
+              d[a, p].append(int(ns) / int(n))
+          for k in sorted(d):
+              v = sorted(d[k])
+              print(f"RESULT {k[0]:14} {k[1]:6} median_ns_per_block={statistics.median(v):9.0f} min={v[0]:9.0f} max={v[-1]:9.0f} n={len(v)}")
+          PY
