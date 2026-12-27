@@ -1,0 +1,90 @@
+# P693C (task #693): many short threads with the primordial huge page hint.
+# Rules: docs/perf/P693C_PREREG.md. Throwaway branch workflow, never merged.
+name: probe-p693c
+on:
+  push:
+    branches: [p693c-20261227]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: build the three arms
+        run: |
+          set -euo pipefail
+          mkdir bin
+          build() { # name rustflags
+            RUSTFLAGS="$2" cargo build --locked --release --features production \
+              --example p669_churn --target-dir "target-$1"
+            cp "target-$1/release/examples/p669_churn" "bin/$1"
+          }
+          build production ""
+          build production-thp "--cfg p693b_primordial_thp"
+          build mi "--cfg rp2_mimalloc"
+          (cd bin && sha256sum *)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with: { name: p693c-bin, path: bin, if-no-files-found: error }
+  run:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [1, 2, 3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: { run: { shell: bash } }
+    env:
+      HOST: ${{ matrix.host }}
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with: { name: p693c-bin, path: bin }
+      - name: run
+        run: |
+          set -euo pipefail
+          chmod +x bin/*
+          test -x /usr/bin/time || sudo apt-get install -y time
+          CSV="Linux-$HOST.csv"; META="Linux-$HOST.meta"
+          {
+            echo "sha=$GITHUB_SHA"
+            echo "run=$GITHUB_RUN_ID"
+            echo "cpu=$(lscpu | sed -n 's/^Model name:[[:space:]]*//p' | head -1)"
+            echo "thp_enabled=$(cat /sys/kernel/mm/transparent_hugepage/enabled 2>/dev/null || echo unknown)"
+            for b in production production-thp mi; do
+              echo "$b=$(sha256sum "bin/$b" | cut -d' ' -f1)"
+              echo "mech-$b=$(./bin/$b p693b 0 | sed -n '2p')"
+            done
+          } > "$META"
+          grep -qx 'mech-production=mech,production,sefer,primordial_thp=off' "$META"
+          grep -qx 'mech-production-thp=mech,production-thp,sefer,primordial_thp=on' "$META"
+          grep -q '^mech-mi=mech,mi,mimalloc,mi_version=[1-9]' "$META"
+          echo "rep,arm,cell,stream,workers,blocks,wall_ns,work_ns,peak_rss_kib,minor_faults" > "$CSV"
+          sample() { # rep arm cell stream
+            local line f
+            line=$(/usr/bin/time -o time.txt -f '%M,%R' "./bin/$2" "$3" "$4")
+            IFS=, read -r -a f <<< "$line"
+            [ "${f[1]}" = "$3" ] && [ "${f[2]}" = "$4" ] || { echo "BAD SAMPLE $*: $line" >&2; exit 1; }
+            echo "$1,$2,$3,$4,${f[3]},${f[4]},${f[5]},${f[6]},$(cat time.txt)" >> "$CSV"
+          }
+          ARMS=(production production-thp mi)
+          for ((rep = 1; rep <= 9; rep++)); do
+            for cell in short churn; do
+              for stream in 0 1 2; do
+                for i in 0 1 2; do
+                  sample $rep "${ARMS[((rep + HOST + i) % 3)]}" "$cell" "$stream"
+                done
+              done
+            done
+          done
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: 'p693c-h-${{ matrix.host }}'
+          path: |
+            Linux-${{ matrix.host }}.csv
+            Linux-${{ matrix.host }}.meta
+          if-no-files-found: error
