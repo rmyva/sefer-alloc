@@ -20,6 +20,10 @@ see [docs/changelog/README.md](docs/changelog/README.md) for the table of conten
 
 ## [0.3.0] (unreleased)
 
+### Opt-in bound of one notified segment per Small allocation, task #704 (2026-12-28)
+
+- [api] `perf(opt-in)`: new feature `bounded-ingress-sweep`, in no default, `production` or `production-fast`. The ingress sweep drains at most ONE notified segment per Small allocation, internal retries included: the bound is per allocation, not per public batch-api invocation (one batch call making several Small allocations may sweep several times). Without `fastbin` the scalar issue path runs the sweep once per allocation; with `fastbin` it runs once per refill. The budget is shared across every discovery site of the allocation — the armed-empty fast path, the directory path and the post-linear-scan path — and is spent by the first drained slot, hit or miss (the sweep runs in the ALLOCATING thread's discovery, never in the background maintenance service); notifications the sweep did not reach stay notified and wait for later allocations. The forced OOM rescue scan and the teardown sweep are different, exhaustive primitives and stay unchanged. Measured by the `t703_ingress` ingress-sweep slot, now also run with the feature over both fill-side touch modes (the harness takes a fifth `touched|untouched` positional and reports it in its CSV row; `longest_ns` includes the sweep call); no speed claim is made here.
+
 ### Opt-in medium classes for over-aligned requests only, task #698 (2026-12-27)
 
 - [api] `perf(opt-in)`: new feature `aligned-medium-classes`, in no default, `production` or `production-fast`. A request with alignment above 16 may get a medium size class (256 KiB to 1 MiB) in a shared segment; with alignment at most 16 behaviour is as without medium classes. Measured on Windows: `aligned_64k` 1.01 of mimalloc pooled against 2.06 without the feature, `realloc` chains unchanged; the verdict is GO on EPYC 7763 and UNDECIDED on 9V45 (`docs/perf/T698_MEDIUM_CLASSES_RESULTS.md`). Memory was reported, not judged.

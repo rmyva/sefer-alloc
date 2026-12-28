@@ -7,26 +7,26 @@ blanked, braces give the item path); G1's `crates/verify/ghost-lint` on `syn` re
 
 ## 1. Ordering sites
 
-975 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
+977 calls that carry a memory ordering (atomic methods, fences, and wrappers such as
 `HeapSlot::cas_state` whose arguments name an ordering) in 122 files of `src/**` and
 `crates/**/src/**`; each is claimed by exactly one of 79 scopes.
 
 | class | sites | of all sites |
 |---|---:|---:|
-| S | 13 | 13/975 |
-| cache | 21 | 21/975 |
-| counter | 357 | 357/975 |
-| ghost | 24 | 24/975 |
-| id | 8 | 8/975 |
-| kani | 1 | 1/975 |
-| lock-local | 40 | 40/975 |
-| non-atomic | 3 | 3/975 |
-| protocol | 254 | 254/975 |
-| test-hook | 247 | 247/975 |
-| twin | 7 | 7/975 |
-| **claimed** | **975** | 975/975 |
-| unclaimed | 0 | 0/975 |
-| claimed twice | 0 | 0/975 |
+| S | 13 | 13/977 |
+| cache | 21 | 21/977 |
+| counter | 359 | 359/977 |
+| ghost | 24 | 24/977 |
+| id | 8 | 8/977 |
+| kani | 1 | 1/977 |
+| lock-local | 40 | 40/977 |
+| non-atomic | 3 | 3/977 |
+| protocol | 254 | 254/977 |
+| test-hook | 247 | 247/977 |
+| twin | 7 | 7/977 |
+| **claimed** | **977** | 977/977 |
+| unclaimed | 0 | 0/977 |
+| claimed twice | 0 | 0/977 |
 
 Classes: `protocol` — the ordering is part of a cross-thread protocol (P-id in §2); `lock-local` —
 Relaxed under a lock, an owned pin or `&mut`; `counter` — statistics nobody synchronises on;
@@ -485,7 +485,7 @@ Decision: **rules + integration-test pinning of the positional counter matrix; m
 | `id/generators` | id | — | 6 | unique-id / incarnation generators: Relaxed RMW gives uniqueness, no ordering needed |
 | `cache/slab-advice-refusal` | cache | — | 3 | process-lifetime monotone slab-pool-disabled capability cache; Relaxed because no payload publication depends on it |
 | `counter/statics` | counter | — | 275 | statistics / diagnostic counters: Relaxed, no protocol reads them; P332's FRESH_ADVICE_(ATTEMPTS\|SUBMITTED_BYTES) and REALLOC_MOVE_LEG_LARGE_DRAIN_CALLS are excluded here because protocol P332 owns them (P332/fresh-advice-origin-counters, P332/realloc-move-leg-drain-entry-counter); task #343's STALE_POLICY_OBSERVATIONS is excluded because protocol P343 owns it (P343/stale-diagnostics) |
-| `counter/directory-stats` | counter | — | 19 | directory statistics counters accessed via root_compat::directory_stats const-fn accessors: Relaxed, no protocol reads them (P2.1 moved the statics behind accessors; same semantics as counter/statics) |
+| `counter/directory-stats` | counter | — | 21 | directory statistics counters accessed via root_compat::directory_stats const-fn accessors: Relaxed, no protocol reads them (P2.1 moved the statics behind accessors; same semantics as counter/statics) |
 | `counter/per-heap` | counter | — | 13 | per-heap hit counters published Relaxed (owner-written, read by stats) |
 | `counter/pin-cache-macro` | counter | — | 1 | macro_rules! count bumps a static counter |
 | `counter/tier1-bump` | counter | — | 2 | unlocked Relaxed load+store bump of a bench-internals Tier-1 counter (DZ-2): no protocol reads it |

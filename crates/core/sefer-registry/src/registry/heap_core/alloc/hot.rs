@@ -101,6 +101,28 @@ impl HeapCore {
             self.alloc_with_class(layout, class)
         }
     }
+
+    /// Task #704: hidden retry entry for the GlobalAlloc refusal path
+    /// (`src/global/sefer_alloc/global_alloc.rs::alloc_refused`): after the
+    /// exited-heap reclaim pass succeeded, re-issue the SAME request here.
+    /// The whole retry runs inside an ingress-budget retry scope
+    /// (`bounded-ingress-sweep`): the Small discovery-entry resets are
+    /// suppressed for its duration, so the retried allocation keeps the
+    /// original request's one-segment budget; the scope closes on exit.
+    /// No-op scope without the feature; identical to `alloc`/`alloc_zeroed`
+    /// when the ingress is unarmed (the sweep never consults either flag).
+    #[doc(hidden)]
+    #[inline]
+    pub fn alloc_retry_kept_budget(&mut self, layout: Layout, zeroed: bool) -> *mut u8 {
+        self.core.enter_budget_retry_scope();
+        let ptr = if zeroed {
+            self.alloc_zeroed(layout)
+        } else {
+            self.alloc(layout)
+        };
+        self.core.exit_budget_retry_scope();
+        ptr
+    }
     /// The destination of a moving `realloc` of a Small block. Under
     /// `small-lane-batch` an empty magazine with nothing parked is refilled
     /// with that one block only: a growing chain visits each class once, so a

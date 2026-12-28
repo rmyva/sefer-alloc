@@ -101,14 +101,11 @@ unsafe fn alloc_refused(
     if !reclaim_exited_heaps(layout.size(), layout.align()) {
         return core::ptr::null_mut();
     }
-    // SAFETY: as in `alloc`; no reference into the heap is live across the pass.
-    unsafe {
-        if zeroed {
-            (*heap).alloc_zeroed(layout)
-        } else {
-            (*heap).alloc(layout)
-        }
-    }
+    // SAFETY: as in `alloc`; no reference into the heap is live across the
+    // pass. Task #704: the retry is the SAME allocation — it runs inside an
+    // ingress-budget retry scope (`bounded-ingress-sweep`) so the Small
+    // discovery budget of the original request is kept, not reopened.
+    unsafe { (*heap).alloc_retry_kept_budget(layout, zeroed) }
 }
 
 /// Exit-path `realloc` for a block this allocator can no longer route:

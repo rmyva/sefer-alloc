@@ -435,4 +435,56 @@ export const OPTIN_ROWS = [
     target: { flag: '--test', name: 'r6_t50_foreign_realloc_committed_span' },
     note: 'A foreign `realloc` with a forged layout is refused before the copy.',
   },
+  // `bounded-ingress-sweep` (task #704): the whole remote-free ingress
+  // sweep budget is cfg-gated on `alloc-global` + `alloc-xthread` +
+  // `not(numa-aware)`, so `--all-features` (numa-aware ON) never runs it —
+  // only these rows do. All three run EXACTLY the task's integration suite
+  // (tests/t704_bounded_ingress_sweep.rs: bounded-sweep coverage, the
+  // no-trim consume-and-reuse oracle over fresh unrelated classes, the
+  // armed-OOM rescue behind an unrelated remote notification); the file's
+  // `#![cfg]` demands `alloc-segment-directory` (implied by the
+  // `bounded-ingress-sweep` feature itself — the standalone row does NOT
+  // pull `production`), `internals` and `bench-internals`, but NOT
+  // `alloc-stats` (the standalone row omits it — `r16_perf83_activation`
+  // requires alloc-stats to pair with fastbin; the prod rows keep it and
+  // the test gates its rescue-counter assert on the feature).
+  {
+    id: 'test-ingress-sweep-bounded',
+    kind: 'test',
+    features: 'production bounded-ingress-sweep internals bench-internals alloc-stats',
+    target: { flag: '--test', name: 't704_bounded_ingress_sweep' },
+    note:
+      'The task #704 suite with the bounded sweep: one notified segment per ' +
+      'Small allocation, the budget shared across every discovery site of the ' +
+      'allocation and spent by the first drained slot, hit or miss; the OOM ' +
+      'rescue scan and the teardown sweep stay exhaustive.',
+  },
+  {
+    id: 'test-ingress-sweep-bounded-hardened',
+    kind: 'test',
+    features: 'production bounded-ingress-sweep internals bench-internals alloc-stats hardened',
+    target: { flag: '--test', name: 't704_bounded_ingress_sweep' },
+    note:
+      'The same task #704 suite under `hardened`: the bounded budget must ' +
+      'hold with the interior-free guards and misuse-checks compiled in ' +
+      '(the sweep drains whole segments, so freed-block invariants stay ' +
+      'intact for every drained slot).',
+  },
+  // The standalone control: the same suite WITHOUT `production` — the
+  // feature's own dependency set (`bounded-ingress-sweep` implies
+  // `alloc-global`, `alloc-xthread` and `alloc-segment-directory` itself)
+  // must be enough to run it.
+  {
+    id: 'test-ingress-sweep-bounded-standalone',
+    kind: 'test',
+    features: 'bounded-ingress-sweep internals bench-internals',
+    target: { flag: '--test', name: 't704_bounded_ingress_sweep' },
+    note:
+      'The task #704 suite WITHOUT `production` and WITHOUT `alloc-stats` ' +
+      '(r16_perf83_activation requires alloc-stats to pair with fastbin, so ' +
+      'this row stays genuinely standalone): the bounded sweep stands on its ' +
+      'own dependency set (`bounded-ingress-sweep` implies `alloc-global`, ' +
+      '`alloc-xthread` and `alloc-segment-directory` itself); the rescue ' +
+      'counter assert is alloc-stats-gated in the test.',
+  },
 ];

@@ -832,6 +832,31 @@ pub struct AllocCore {
         feature = "alloc-decommit"
     ))]
     pub(in crate::alloc_core) p660: crate::alloc_core::p660_diag::P660Diag,
+
+    /// Task #704 (opt-in `bounded-ingress-sweep`): whether THIS Small
+    /// allocation's discovery has already spent its ingress-sweep budget of
+    /// ONE notified segment. Set by the first discovery site that drains a
+    /// notified slot — hit or MISS (the budget is shared across the sites,
+    /// not per site) — and reset at every discovery entry
+    /// ([`AllocCore::reset_ingress_sweep_budget`]) so no stale flag leaks
+    /// into a later allocation. Owner-private plain `bool` (single-writer,
+    /// no atomics); compiled out entirely without the feature, leaving the
+    /// default exhaustive-until-hit sweep byte-for-byte unchanged.
+    #[cfg(feature = "bounded-ingress-sweep")]
+    // `numa-aware` has no ingress (`process_ingress` is compiled out), so
+    // the field is only ever written (reset) there: accepted and inert.
+    #[cfg_attr(feature = "numa-aware", allow(dead_code))]
+    pub(in crate::alloc_core) ingress_sweep_spent: bool,
+    /// Task #704 (opt-in `bounded-ingress-sweep`): retry-scope flag. While
+    /// set, [`AllocCore::reset_ingress_sweep_budget`] is suppressed, so a
+    /// RETRY of the SAME allocation (Large-rescue refill retry, GlobalAlloc
+    /// post-reclaim retry) keeps the original allocation's one-segment budget
+    /// instead of opening a fresh one. Owner-private plain `bool`, entered and
+    /// exited by the paired scope helpers; never set across allocation calls
+    /// other than the single retry they wrap.
+    #[cfg(feature = "bounded-ingress-sweep")]
+    #[cfg_attr(feature = "numa-aware", allow(dead_code))]
+    pub(in crate::alloc_core) ingress_budget_retry_scope: bool,
 }
 
 /// Field offsets for `tests/large_region_layout_pin.rs`: the fields both builds

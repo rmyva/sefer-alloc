@@ -386,12 +386,20 @@ impl HeapCore {
     /// The retry half of `refill_with_large_rescue` for a MAG refill that
     /// yielded nothing: the full Large rescue drain, then one more attempt.
     /// Cold: reached only when a refill found no block at all.
+    ///
+    /// Task #704: the retry runs inside an ingress-budget retry scope
+    /// (`bounded-ingress-sweep`) — it is the SAME allocation, so the substrate
+    /// refill's budget reset is suppressed and the original one-segment budget
+    /// is kept; the scope closes on exit.
     #[cfg(feature = "fastbin")]
     #[cold]
     #[inline(never)]
     pub(super) fn refill_magazine_slots_after_rescue(&mut self, c: usize, want: usize) -> usize {
         self.drain_large_sidecar_ingress_rescue();
-        self.refill_magazine_slots(c, want)
+        self.core.enter_budget_retry_scope();
+        let n = self.refill_magazine_slots(c, want);
+        self.core.exit_budget_retry_scope();
+        n
     }
 
     // P590 follow-up: the plain MAG refill (`refill_magazine_slow`) no longer
@@ -416,7 +424,13 @@ impl HeapCore {
             return n;
         }
         self.drain_large_sidecar_ingress_rescue();
-        refill(self)
+        // Task #704: the retry is the SAME allocation — suppress the
+        // discovery-entry budget reset for its duration (`bounded-ingress-sweep`)
+        // so it keeps the first attempt's one-segment budget.
+        self.core.enter_budget_retry_scope();
+        let n = refill(self);
+        self.core.exit_budget_retry_scope();
+        n
     }
 
     /// Logical full-table model: a refill succeeds only after an active Large

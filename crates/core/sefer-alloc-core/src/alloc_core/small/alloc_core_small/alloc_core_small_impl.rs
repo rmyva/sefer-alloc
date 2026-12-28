@@ -130,6 +130,11 @@ impl AllocCore {
         //    (via `segment_base_of(ptr)`), never a captured "current"
         //    pointer (defect A fix: `small_cur` may shift mid-batch).
         if !self.prepare_current_carve(class_idx, block_size) {
+            // Task #704: bounded forced rescue for the prepare refusal.
+            #[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
+            if let Some(ptr) = self.rescue_small_prepare_failure(class_idx) {
+                return ptr;
+            }
             return core::ptr::null_mut();
         }
         if let Some(ptr) = self.carve_block_with_refill(class_idx, block_size) {
@@ -145,26 +150,24 @@ impl AllocCore {
                     Err(()) => return core::ptr::null_mut(),
                     Ok(None) => {}
                 }
-                // no-panic: a fresh small segment is guaranteed by construction
-                // to have room for at least one block of every small class
-                // (compile-time sanity: `small_meta_end() + PAGE <= SEGMENT`,
-                // and every class block fits in a page). If carve_block returns
-                // None here it indicates metadata corruption; we return null
-                // (graceful OOM) rather than panicking — the GlobalAlloc face
-                // (Phase 11) must never abort.
-                self.carve_block_with_refill(class_idx, block_size)
-                    .unwrap_or(core::ptr::null_mut())
+                // None here indicates metadata corruption or a prepare refusal:
+                // graceful OOM, never a panic. Task #704: bounded rescue first.
+                if let Some(ptr) = self.carve_block_with_refill(class_idx, block_size) {
+                    return ptr;
+                }
+                #[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
+                if let Some(ptr) = self.rescue_small_prepare_failure(class_idx) {
+                    return ptr;
+                }
+                core::ptr::null_mut()
             }
             None => {
                 // R9-8 (task #230): rescue scan before surfacing OOM. The
                 // directory-trust fast path (R8-2) may have wrongly cleared a
-                // bit for `class_idx`, hiding a real free block and leading us
-                // here to a spurious carve that just OOM'd. Run ONE forced O(S)
-                // scan ignoring the directory-trust: if it finds a segment the
-                // directory missed, self-heal the bit (inside the scan) and
-                // serve that block instead of OOMing. Gated on the directory
-                // feature + a materialised sidecar (otherwise there was no
-                // directory-trust hazard — the normal path already scanned).
+                // bit for `class_idx`, hiding a real free block behind a
+                // spurious carve OOM. ONE forced O(S) scan ignoring the
+                // directory-trust, self-healing bits, gated on the directory
+                // feature + a materialised sidecar (otherwise no hazard).
                 #[cfg(all(feature = "alloc-segment-directory", not(feature = "numa-aware")))]
                 if !self.directory_sidecar.is_null() || self.ingress_armed() {
                     #[cfg(feature = "bench-internals")]
@@ -236,6 +239,11 @@ impl AllocCore {
             unsafe { crate::alloc_core::segment_header::SegmentMeta::new(self.small_cur) }
                 .payload_virgin_of();
         if !self.prepare_current_carve(class_idx, block_size) {
+            // Task #704: bounded forced rescue; a rescued block is never virgin.
+            #[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
+            if let Some(ptr) = self.rescue_small_prepare_failure(class_idx) {
+                return (ptr, false);
+            }
             return (core::ptr::null_mut(), false);
         }
         if let Some(ptr) = self.carve_block_with_refill(class_idx, block_size) {
@@ -260,7 +268,13 @@ impl AllocCore {
                         .payload_virgin_of();
                 match self.carve_block_with_refill(class_idx, block_size) {
                     Some(ptr) => (ptr, fresh_virgin && cfg!(not(miri))),
-                    None => (core::ptr::null_mut(), false),
+                    None => {
+                        #[cfg(all(feature = "bounded-ingress-sweep", not(feature = "numa-aware")))]
+                        if let Some(ptr) = self.rescue_small_prepare_failure(class_idx) {
+                            return (ptr, false);
+                        }
+                        (core::ptr::null_mut(), false)
+                    }
                 }
             }
             None => {
