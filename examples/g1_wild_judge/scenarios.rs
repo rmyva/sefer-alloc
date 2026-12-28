@@ -776,7 +776,14 @@ pub(super) fn large_handoff<A: ArmAlloc>(run: &mut Run, r: &mut Rng, scale: f64)
         give.send(live[i].expose_provenance()).unwrap();
         let p = A::alloc(HANDOFF_SIZE);
         assert!(!p.is_null(), "large_handoff replacement allocation failed");
-        touch_pages(run, p, 0, HANDOFF_SIZE);
+        // T700 (throwaway, never merged): the same pages and stores, at a
+        // different line of each page.
+        for j in 0..HANDOFF_SIZE / PAGE {
+            let v = j as u8;
+            // SAFETY: `j * PAGE + (j % 64) * 64 < HANDOFF_SIZE`, inside `p`.
+            unsafe { p.add(j * PAGE + (j % 64) * 64).write_volatile(v) };
+            run.sum = run.sum.wrapping_add(u64::from(v));
+        }
         live[i] = p;
         // P673: RSS peak every 100 steps, after the replacement.
         if run.ops.is_multiple_of(100) {
