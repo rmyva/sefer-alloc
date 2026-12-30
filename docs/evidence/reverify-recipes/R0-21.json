@@ -42,7 +42,7 @@
       "expect": {
         "exit": 0,
         "stdoutRegex": [
-          "2 passed; 0 failed",
+          "3 passed; 0 failed",
           "test producer_owner_cut_and_duplicate_admission \\.\\.\\. ok"
         ]
       }
